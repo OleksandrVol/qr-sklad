@@ -11,13 +11,15 @@
     h2 { margin: 0 0 12px 0; font-size: 20px; }
     #reader { width: 100%; max-width: 400px; border-radius: 12px; overflow: hidden; background: #000; }
     .panel { width: 100%; max-width: 400px; background: #1e1e1e; padding: 16px; border-radius: 12px; margin-top: 16px; }
-    .label { font-size: 13px; color: #aaa; margin-bottom: 2px; }
+    .label { font-size: 13px; color: #aaa; margin-bottom: 4px; }
     #code-display { font-size: 20px; font-weight: bold; color: #4fc3f7; min-height: 26px; word-break: break-all; margin-bottom: 10px; }
     .info-box { background: #262626; padding: 10px 12px; border-radius: 8px; margin-bottom: 14px; }
     .info-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 4px; }
     .info-row:last-child { margin-bottom: 0; }
     #name-display { font-size: 16px; font-weight: 600; color: #fff; text-align: right; }
     #stock-display { font-size: 18px; font-weight: bold; color: #ffd54f; }
+    #new-item-box { display: none; margin-bottom: 14px; }
+    #new-name { width: 100%; font-size: 16px; padding: 10px 12px; border-radius: 8px; border: 1px solid #4fc3f7; background: #2c2c2c; color: #fff; }
     .qty-row { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
     #qty { flex: 1; font-size: 24px; text-align: center; padding: 10px; border-radius: 8px; border: 1px solid #444; background: #2c2c2c; color: #fff; }
     .btn-row { display: flex; gap: 12px; }
@@ -51,6 +53,11 @@
       </div>
     </div>
 
+    <div id="new-item-box">
+      <div class="label">Нова позиція — введіть назву:</div>
+      <input type="text" id="new-name" placeholder="Наприклад: Болт M4x12">
+    </div>
+
     <div class="label">Кількість:</div>
     <div class="qty-row">
       <input type="number" id="qty" value="1" min="1" inputmode="numeric">
@@ -65,12 +72,14 @@
   </div>
 
   <script>
-    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyS5ytzCkBgzB-SLt7LqsyWjRq_bx1MB1Uy7ozAxO4mnYzyiMYdB0QSblfGd33s_w8NcA/exec";
+    const SCRIPT_URL = "ВАШ_URL_APPS_SCRIPT_ТУТ";
 
     let currentCode = "";
     const codeDisplay = document.getElementById("code-display");
     const nameDisplay = document.getElementById("name-display");
     const stockDisplay = document.getElementById("stock-display");
+    const newItemBox = document.getElementById("new-item-box");
+    const newNameInput = document.getElementById("new-name");
     const qtyInput = document.getElementById("qty");
     const btnPlus = document.getElementById("btn-plus");
     const btnMinus = document.getElementById("btn-minus");
@@ -84,17 +93,21 @@
     async function loadItemInfo(code) {
       nameDisplay.textContent = "Пошук...";
       stockDisplay.textContent = "...";
+      newItemBox.style.display = "none";
+      newNameInput.value = "";
+
       try {
         const res = await fetch(`${SCRIPT_URL}?code=${encodeURIComponent(code)}`);
         const data = await res.json();
-        if (code !== currentCode) return; // якщо вже відсканували інший код
+        if (code !== currentCode) return;
 
         if (data.found) {
           nameDisplay.textContent = data.name || "(без назви)";
           stockDisplay.textContent = data.stock;
         } else {
-          nameDisplay.textContent = "Немає на вкладці «Склад»";
+          nameDisplay.textContent = "Немає на складі";
           stockDisplay.textContent = "0";
+          newItemBox.style.display = "block";
         }
       } catch (err) {
         if (code !== currentCode) return;
@@ -144,6 +157,8 @@
       }
 
       const delta = sign * qty;
+      const newName = newItemBox.style.display === "block" ? newNameInput.value.trim() : "";
+
       btnPlus.disabled = true;
       btnMinus.disabled = true;
       setStatus("Зберігаю...");
@@ -153,7 +168,7 @@
           method: "POST",
           mode: "no-cors",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({ code: currentCode, delta: delta })
+          body: JSON.stringify({ code: currentCode, delta: delta, name: newName })
         });
 
         setStatus(`Збережено: ${currentCode} (${delta > 0 ? "+" + delta : delta})`, "ok");
@@ -163,6 +178,8 @@
         codeDisplay.textContent = "—";
         nameDisplay.textContent = "—";
         stockDisplay.textContent = "—";
+        newItemBox.style.display = "none";
+        newNameInput.value = "";
       } catch (err) {
         setStatus("Помилка мережі: " + err.message, "err");
         btnPlus.disabled = false;
