@@ -9,8 +9,11 @@
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { margin: 0; padding: 16px; background: #121212; color: #f5f5f5; display: flex; flex-direction: column; align-items: center; }
     h2 { margin: 0 0 12px 0; font-size: 20px; }
-    #reader { width: 100%; max-width: 400px; border-radius: 12px; overflow: hidden; background: #000; }
-    .panel { width: 100%; max-width: 400px; background: #1e1e1e; padding: 16px; border-radius: 12px; margin-top: 16px; }
+    .container { width: 100%; max-width: 400px; }
+    .btn-scan { width: 100%; padding: 16px; font-size: 18px; font-weight: bold; border: none; border-radius: 12px; background: #1976d2; color: #fff; cursor: pointer; margin-bottom: 12px; }
+    .btn-scan.active { background: #616161; }
+    #reader { width: 100%; border-radius: 12px; overflow: hidden; background: #000; display: none; margin-bottom: 12px; }
+    .panel { width: 100%; background: #1e1e1e; padding: 16px; border-radius: 12px; margin-bottom: 14px; }
     .label { font-size: 13px; color: #aaa; margin-bottom: 4px; }
     #code-display { font-size: 20px; font-weight: bold; color: #4fc3f7; min-height: 26px; word-break: break-all; margin-bottom: 10px; }
     .info-box { background: #262626; padding: 10px 12px; border-radius: 8px; margin-bottom: 14px; }
@@ -19,62 +22,98 @@
     #name-display { font-size: 16px; font-weight: 600; color: #fff; text-align: right; }
     #stock-display { font-size: 18px; font-weight: bold; color: #ffd54f; }
     #new-item-box { display: none; margin-bottom: 14px; }
-    #new-name { width: 100%; font-size: 16px; padding: 10px 12px; border-radius: 8px; border: 1px solid #4fc3f7; background: #2c2c2c; color: #fff; }
-    .qty-row { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
-    #qty { flex: 1; font-size: 24px; text-align: center; padding: 10px; border-radius: 8px; border: 1px solid #444; background: #2c2c2c; color: #fff; }
+    input[type="text"], input[type="number"] { width: 100%; font-size: 16px; padding: 10px 12px; border-radius: 8px; border: 1px solid #444; background: #2c2c2c; color: #fff; }
+    #new-name { border-color: #4fc3f7; }
+    .qty-row { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+    #qty { font-size: 24px; text-align: center; }
     .btn-row { display: flex; gap: 12px; }
-    button { flex: 1; padding: 18px; font-size: 22px; font-weight: bold; border: none; border-radius: 10px; color: #fff; cursor: pointer; }
+    .btn-action { flex: 1; padding: 16px; font-size: 20px; font-weight: bold; border: none; border-radius: 10px; color: #fff; cursor: pointer; }
     button:active { opacity: 0.8; }
     button:disabled { opacity: 0.4; }
     .btn-plus { background: #2e7d32; }
     .btn-minus { background: #c62828; }
-    #status { margin-top: 14px; font-size: 15px; text-align: center; min-height: 22px; color: #ddd; }
+    #status { margin-top: 12px; font-size: 15px; text-align: center; min-height: 20px; color: #ddd; }
     .ok { color: #81c784 !important; }
     .err { color: #e57373 !important; }
+
+    /* Пошук */
+    .search-row { display: flex; gap: 8px; }
+    .btn-search { padding: 0 18px; font-size: 15px; font-weight: bold; border: none; border-radius: 8px; background: #0288d1; color: #fff; cursor: pointer; white-space: nowrap; }
+    #search-results { margin-top: 12px; max-height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+    .res-item { background: #262626; padding: 10px 12px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; gap: 10px; cursor: pointer; border: 1px solid #333; }
+    .res-item:active { background: #333; }
+    .res-name { font-size: 15px; font-weight: 600; color: #fff; }
+    .res-code { font-size: 12px; color: #90caf9; margin-top: 2px; }
+    .res-stock { font-size: 18px; font-weight: bold; color: #ffd54f; white-space: nowrap; }
+    .res-empty { font-size: 14px; color: #aaa; text-align: center; padding: 8px 0; }
   </style>
 </head>
 <body>
 
   <h2>Облік деталей</h2>
-  <div id="reader"></div>
+  <div class="container">
 
-  <div class="panel">
-    <div class="label">Відсканований код:</div>
-    <div id="code-display">—</div>
+    <button class="btn-scan" id="btn-scan">📷 СКАНЕР</button>
+    <div id="reader"></div>
 
-    <div class="info-box">
-      <div class="info-row">
-        <span class="label">Назва:</span>
-        <span id="name-display">—</span>
+    <!-- Блок перевірки залишку -->
+    <div class="panel">
+      <div class="label">Перевірка залишку (назва або код):</div>
+      <div class="search-row">
+        <input type="text" id="search-input" placeholder="Введіть назву або код...">
+        <button class="btn-search" id="btn-search">Знайти</button>
       </div>
-      <div class="info-row">
-        <span class="label">Залишок на складі:</span>
-        <span id="stock-display">—</span>
+      <div id="search-results"></div>
+    </div>
+
+    <!-- Блок дій з обраною деталлю -->
+    <div class="panel">
+      <div class="label">Обраний код:</div>
+      <div id="code-display">—</div>
+
+      <div class="info-box">
+        <div class="info-row">
+          <span class="label">Назва:</span>
+          <span id="name-display">—</span>
+        </div>
+        <div class="info-row">
+          <span class="label">Залишок на складі:</span>
+          <span id="stock-display">—</span>
+        </div>
       </div>
+
+      <div id="new-item-box">
+        <div class="label">Нова позиція — введіть назву:</div>
+        <input type="text" id="new-name" placeholder="Наприклад: Болт M4x12">
+      </div>
+
+      <div class="label">Кількість:</div>
+      <div class="qty-row">
+        <input type="number" id="qty" value="1" min="1" inputmode="numeric">
+      </div>
+
+      <div class="btn-row">
+        <button class="btn-action btn-minus" id="btn-minus" disabled>− Забрати</button>
+        <button class="btn-action btn-plus" id="btn-plus" disabled>+ Додати</button>
+      </div>
+
+      <div id="status">Натисніть «СКАНЕР» або знайдіть деталь вище</div>
     </div>
 
-    <div id="new-item-box">
-      <div class="label">Нова позиція — введіть назву:</div>
-      <input type="text" id="new-name" placeholder="Наприклад: Болт M4x12">
-    </div>
-
-    <div class="label">Кількість:</div>
-    <div class="qty-row">
-      <input type="number" id="qty" value="1" min="1" inputmode="numeric">
-    </div>
-
-    <div class="btn-row">
-      <button class="btn-minus" id="btn-minus" disabled>− Забрати</button>
-      <button class="btn-plus" id="btn-plus" disabled>+ Додати</button>
-    </div>
-
-    <div id="status">Наведіть камеру на QR-код або штрих-код</div>
   </div>
 
   <script>
-    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyS5ytzCkBgzB-SLt7LqsyWjRq_bx1MB1Uy7ozAxO4mnYzyiMYdB0QSblfGd33s_w8NcA/exec";
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbybqCGBTp83YCsFoPTaJzK8JPz1_sQylKEbqT-a4MLpAdvkzvtrw4aQ84HfYluHZ7kYeA/exec";
 
     let currentCode = "";
+    let isScanning = false;
+
+    const btnScan = document.getElementById("btn-scan");
+    const readerEl = document.getElementById("reader");
+    const searchInput = document.getElementById("search-input");
+    const btnSearch = document.getElementById("btn-search");
+    const searchResults = document.getElementById("search-results");
+
     const codeDisplay = document.getElementById("code-display");
     const nameDisplay = document.getElementById("name-display");
     const stockDisplay = document.getElementById("stock-display");
@@ -90,11 +129,82 @@
       statusEl.className = type;
     }
 
+    // --- Сканер ---
+    const formats = [
+      Html5QrcodeSupportedFormats.QR_CODE,
+      Html5QrcodeSupportedFormats.EAN_13,
+      Html5QrcodeSupportedFormats.EAN_8,
+      Html5QrcodeSupportedFormats.CODE_128,
+      Html5QrcodeSupportedFormats.CODE_39,
+      Html5QrcodeSupportedFormats.UPC_A,
+      Html5QrcodeSupportedFormats.UPC_E,
+      Html5QrcodeSupportedFormats.ITF
+    ];
+    const html5QrCode = new Html5Qrcode("reader", { formatsToSupport: formats });
+
+    async function startScanner() {
+      readerEl.style.display = "block";
+      btnScan.textContent = "✖ Закрити сканер";
+      btnScan.classList.add("active");
+      isScanning = true;
+      setStatus("Наведіть камеру на QR-код або штрих-код");
+
+      try {
+        await html5QrCode.start(
+          { facingMode: "environment" },
+          { fps: 10, qrbox: { width: 270, height: 170 } },
+          onScanSuccess
+        );
+      } catch (err) {
+        setStatus("Помилка камери: " + err, "err");
+        stopScanner();
+      }
+    }
+
+    async function stopScanner() {
+      if (isScanning) {
+        try { await html5QrCode.stop(); } catch (_) {}
+      }
+      isScanning = false;
+      readerEl.style.display = "none";
+      btnScan.textContent = "📷 СКАНЕР";
+      btnScan.classList.remove("active");
+    }
+
+    btnScan.addEventListener("click", () => {
+      if (isScanning) stopScanner();
+      else startScanner();
+    });
+
+    function onScanSuccess(decodedText) {
+      const cleaned = decodedText.trim();
+      if (!cleaned) return;
+      if (navigator.vibrate) navigator.vibrate(50);
+      stopScanner();
+      selectCode(cleaned);
+    }
+
+    // --- Вибір коду та завантаження даних ---
+    function selectCode(code, knownName = null, knownStock = null) {
+      currentCode = code;
+      codeDisplay.textContent = currentCode;
+      btnPlus.disabled = false;
+      btnMinus.disabled = false;
+      newItemBox.style.display = "none";
+      newNameInput.value = "";
+      setStatus("Оберіть дію для " + currentCode);
+
+      if (knownName !== null && knownStock !== null) {
+        nameDisplay.textContent = knownName || "(без назви)";
+        stockDisplay.textContent = knownStock;
+      } else {
+        loadItemInfo(currentCode);
+      }
+    }
+
     async function loadItemInfo(code) {
       nameDisplay.textContent = "Пошук...";
       stockDisplay.textContent = "...";
-      newItemBox.style.display = "none";
-      newNameInput.value = "";
 
       try {
         const res = await fetch(`${SCRIPT_URL}?code=${encodeURIComponent(code)}`);
@@ -116,39 +226,54 @@
       }
     }
 
-    function onScanSuccess(decodedText) {
-      const cleaned = decodedText.trim();
-      if (cleaned !== currentCode) {
-        currentCode = cleaned;
-        codeDisplay.textContent = currentCode;
-        btnPlus.disabled = false;
-        btnMinus.disabled = false;
-        setStatus("Оберіть дію для " + currentCode);
-        if (navigator.vibrate) navigator.vibrate(50);
-        loadItemInfo(currentCode);
+    // --- Пошук по складу ---
+    async function runSearch() {
+      const q = searchInput.value.trim();
+      if (!q) {
+        searchResults.innerHTML = "";
+        return;
+      }
+
+      searchResults.innerHTML = '<div class="res-empty">Пошук...</div>';
+      try {
+        const res = await fetch(`${SCRIPT_URL}?search=${encodeURIComponent(q)}`);
+        const data = await res.json();
+        const items = data.results || [];
+
+        if (items.length === 0) {
+          searchResults.innerHTML = '<div class="res-empty">Нічого не знайдено</div>';
+          return;
+        }
+
+        searchResults.innerHTML = "";
+        items.forEach(item => {
+          const div = document.createElement("div");
+          div.className = "res-item";
+          div.innerHTML = `
+            <div>
+              <div class="res-name">${item.name || "(без назви)"}</div>
+              <div class="res-code">${item.code}</div>
+            </div>
+            <div class="res-stock">${item.stock} шт</div>
+          `;
+          div.addEventListener("click", () => {
+            selectCode(item.code, item.name, item.stock);
+            searchResults.innerHTML = "";
+            searchInput.value = "";
+          });
+          searchResults.appendChild(div);
+        });
+      } catch (err) {
+        searchResults.innerHTML = '<div class="res-empty">Помилка пошуку</div>';
       }
     }
 
-    const formats = [
-      Html5QrcodeSupportedFormats.QR_CODE,
-      Html5QrcodeSupportedFormats.EAN_13,
-      Html5QrcodeSupportedFormats.EAN_8,
-      Html5QrcodeSupportedFormats.CODE_128,
-      Html5QrcodeSupportedFormats.CODE_39,
-      Html5QrcodeSupportedFormats.UPC_A,
-      Html5QrcodeSupportedFormats.UPC_E,
-      Html5QrcodeSupportedFormats.ITF
-    ];
-
-    const html5QrCode = new Html5Qrcode("reader", { formatsToSupport: formats });
-    html5QrCode.start(
-      { facingMode: "environment" },
-      { fps: 10, qrbox: { width: 270, height: 170 } },
-      onScanSuccess
-    ).catch(err => {
-      setStatus("Помилка доступу до камери: " + err, "err");
+    btnSearch.addEventListener("click", runSearch);
+    searchInput.addEventListener("keydown", e => {
+      if (e.key === "Enter") runSearch();
     });
 
+    // --- Збереження руху ---
     async function sendUpdate(sign) {
       const qty = Math.abs(parseInt(qtyInput.value, 10));
       if (!currentCode || !qty || qty <= 0) {
