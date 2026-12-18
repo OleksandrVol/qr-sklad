@@ -11,8 +11,13 @@
     h2 { margin: 0 0 12px 0; font-size: 20px; }
     #reader { width: 100%; max-width: 400px; border-radius: 12px; overflow: hidden; background: #000; }
     .panel { width: 100%; max-width: 400px; background: #1e1e1e; padding: 16px; border-radius: 12px; margin-top: 16px; }
-    .label { font-size: 13px; color: #aaa; margin-bottom: 4px; }
-    #code-display { font-size: 22px; font-weight: bold; color: #4fc3f7; min-height: 28px; word-break: break-all; margin-bottom: 16px; }
+    .label { font-size: 13px; color: #aaa; margin-bottom: 2px; }
+    #code-display { font-size: 20px; font-weight: bold; color: #4fc3f7; min-height: 26px; word-break: break-all; margin-bottom: 10px; }
+    .info-box { background: #262626; padding: 10px 12px; border-radius: 8px; margin-bottom: 14px; }
+    .info-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 4px; }
+    .info-row:last-child { margin-bottom: 0; }
+    #name-display { font-size: 16px; font-weight: 600; color: #fff; text-align: right; }
+    #stock-display { font-size: 18px; font-weight: bold; color: #ffd54f; }
     .qty-row { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
     #qty { flex: 1; font-size: 24px; text-align: center; padding: 10px; border-radius: 8px; border: 1px solid #444; background: #2c2c2c; color: #fff; }
     .btn-row { display: flex; gap: 12px; }
@@ -35,6 +40,17 @@
     <div class="label">Відсканований код:</div>
     <div id="code-display">—</div>
 
+    <div class="info-box">
+      <div class="info-row">
+        <span class="label">Назва:</span>
+        <span id="name-display">—</span>
+      </div>
+      <div class="info-row">
+        <span class="label">Залишок на складі:</span>
+        <span id="stock-display">—</span>
+      </div>
+    </div>
+
     <div class="label">Кількість:</div>
     <div class="qty-row">
       <input type="number" id="qty" value="1" min="1" inputmode="numeric">
@@ -45,7 +61,7 @@
       <button class="btn-plus" id="btn-plus" disabled>+ Додати</button>
     </div>
 
-    <div id="status">Наведіть камеру на QR-код</div>
+    <div id="status">Наведіть камеру на QR-код або штрих-код</div>
   </div>
 
   <script>
@@ -53,6 +69,8 @@
 
     let currentCode = "";
     const codeDisplay = document.getElementById("code-display");
+    const nameDisplay = document.getElementById("name-display");
+    const stockDisplay = document.getElementById("stock-display");
     const qtyInput = document.getElementById("qty");
     const btnPlus = document.getElementById("btn-plus");
     const btnMinus = document.getElementById("btn-minus");
@@ -63,21 +81,56 @@
       statusEl.className = type;
     }
 
+    async function loadItemInfo(code) {
+      nameDisplay.textContent = "Пошук...";
+      stockDisplay.textContent = "...";
+      try {
+        const res = await fetch(`${SCRIPT_URL}?code=${encodeURIComponent(code)}`);
+        const data = await res.json();
+        if (code !== currentCode) return; // якщо вже відсканували інший код
+
+        if (data.found) {
+          nameDisplay.textContent = data.name || "(без назви)";
+          stockDisplay.textContent = data.stock;
+        } else {
+          nameDisplay.textContent = "Немає на вкладці «Склад»";
+          stockDisplay.textContent = "0";
+        }
+      } catch (err) {
+        if (code !== currentCode) return;
+        nameDisplay.textContent = "Помилка завантаження";
+        stockDisplay.textContent = "—";
+      }
+    }
+
     function onScanSuccess(decodedText) {
-      if (decodedText !== currentCode) {
-        currentCode = decodedText.trim();
+      const cleaned = decodedText.trim();
+      if (cleaned !== currentCode) {
+        currentCode = cleaned;
         codeDisplay.textContent = currentCode;
         btnPlus.disabled = false;
         btnMinus.disabled = false;
         setStatus("Оберіть дію для " + currentCode);
         if (navigator.vibrate) navigator.vibrate(50);
+        loadItemInfo(currentCode);
       }
     }
 
-    const html5QrCode = new Html5Qrcode("reader");
+    const formats = [
+      Html5QrcodeSupportedFormats.QR_CODE,
+      Html5QrcodeSupportedFormats.EAN_13,
+      Html5QrcodeSupportedFormats.EAN_8,
+      Html5QrcodeSupportedFormats.CODE_128,
+      Html5QrcodeSupportedFormats.CODE_39,
+      Html5QrcodeSupportedFormats.UPC_A,
+      Html5QrcodeSupportedFormats.UPC_E,
+      Html5QrcodeSupportedFormats.ITF
+    ];
+
+    const html5QrCode = new Html5Qrcode("reader", { formatsToSupport: formats });
     html5QrCode.start(
       { facingMode: "environment" },
-      { fps: 10, qrbox: { width: 240, height: 240 } },
+      { fps: 10, qrbox: { width: 270, height: 170 } },
       onScanSuccess
     ).catch(err => {
       setStatus("Помилка доступу до камери: " + err, "err");
@@ -98,7 +151,7 @@
       try {
         await fetch(SCRIPT_URL, {
           method: "POST",
-          mode: "no-cors", // обходить CORS-обмеження Google Apps Script у браузері
+          mode: "no-cors",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
           body: JSON.stringify({ code: currentCode, delta: delta })
         });
@@ -108,6 +161,8 @@
         qtyInput.value = 1;
         currentCode = "";
         codeDisplay.textContent = "—";
+        nameDisplay.textContent = "—";
+        stockDisplay.textContent = "—";
       } catch (err) {
         setStatus("Помилка мережі: " + err.message, "err");
         btnPlus.disabled = false;
