@@ -12,6 +12,8 @@
     .container { width: 100%; max-width: 400px; }
     .btn-scan { width: 100%; padding: 16px; font-size: 18px; font-weight: bold; border: none; border-radius: 12px; background: #1976d2; color: #fff; cursor: pointer; margin-bottom: 12px; }
     .btn-scan.active { background: #616161; }
+    #cam-box { display: none; background: #1e1e1e; padding: 10px 14px; border-radius: 10px; margin-bottom: 12px; }
+    #cam-select { width: 100%; font-size: 14px; padding: 8px 10px; border-radius: 8px; border: 1px solid #444; background: #2c2c2c; color: #fff; margin-top: 4px; }
     #reader { width: 100%; border-radius: 12px; overflow: hidden; background: #000; display: none; margin-bottom: 12px; }
     #zoom-box { display: none; background: #1e1e1e; padding: 10px 14px; border-radius: 10px; margin-bottom: 12px; }
     .zoom-header { display: flex; justify-content: space-between; font-size: 13px; color: #aaa; }
@@ -58,14 +60,20 @@
   <div class="container">
 
     <button class="btn-scan" id="btn-scan">📷 СКАНЕР</button>
+
+    <div id="cam-box">
+      <div class="label">Оберіть об'єктив камери:</div>
+      <select id="cam-select"></select>
+    </div>
+
     <div id="reader"></div>
 
     <div id="zoom-box">
       <div class="zoom-header">
-        <span>Зум камери (для дрібних кодів):</span>
-        <span id="zoom-val">2.0x</span>
+        <span>Зум камери:</span>
+        <span id="zoom-val">1.0x</span>
       </div>
-      <input type="range" id="zoom-slider" min="1" max="4" step="0.1" value="2">
+      <input type="range" id="zoom-slider" min="1" max="4" step="0.1" value="1">
     </div>
 
     <!-- Блок перевірки залишку -->
@@ -121,6 +129,8 @@
     let isScanning = false;
 
     const btnScan = document.getElementById("btn-scan");
+    const camBox = document.getElementById("cam-box");
+    const camSelect = document.getElementById("cam-select");
     const readerEl = document.getElementById("reader");
     const zoomBox = document.getElementById("zoom-box");
     const zoomSlider = document.getElementById("zoom-slider");
@@ -161,49 +171,90 @@
       experimentalFeatures: { useBarCodeDetectorIfSupported: true }
     });
 
-    async function startScanner() {
+    async function loadCameraList() {
+      try {
+        const devices = await Html5Qrcode.getCameras();
+        if (!devices || devices.length === 0) return null;
+
+        // Показуємо насамперед задні камери; якщо не вдалося визначити — всі
+        const backCams = devices.filter(d => /back|rear|environment/i.test(d.label));
+        const list = backCams.length > 0 ? backCams : devices;
+
+        camSelect.innerHTML = "";
+        list.forEach((cam, idx) => {
+          const opt = document.createElement("option");
+          opt.value = cam.id;
+          opt.textContent = cam.label || `Камера ${idx + 1}`;
+          camSelect.appendChild(opt);
+        });
+
+        const savedId = localStorage.getItem("preferredCameraId");
+        if (savedId && list.some(c => c.id === savedId)) {
+          camSelect.value = savedId;
+        } else {
+          camSelect.value = list[0].id;
+        }
+
+        if (list.length > 1) {
+          camBox.style.display = "block";
+        }
+        return camSelect.value;
+      } catch (err) {
+        return null;
+      }
+    }
+
+    async function startScanner(cameraId = null) {
       readerEl.style.display = "block";
       btnScan.textContent = "✖ Закрити сканер";
       btnScan.classList.add("active");
       isScanning = true;
-      setStatus("Наведіть камеру на QR-код або штрих-код");
+      setStatus("Запуск камери...");
 
       try {
-        await html5QrCode.start(
-          { facingMode: "environment" },
-          {
-            fps: 15,
-            qrbox: { width: 280, height: 150 },
-            videoConstraints: {
-              facingMode: "environment",
-              width: { ideal: 1920 },
-              height: { ideal: 1080 },
-              focusMode: "continuous"
-            }
-          },
-          onScanSuccess
-        );
+        let targetCam = cameraId || camSelect.value;
+        if (!targetCam) {
+          targetCam = await loadCameraList();
+        }
 
+        const camConfig = targetCam ? targetCam : { facingMode: "environment" };
+        const scanConfig = {
+          fps: 15,
+          qrbox: { width: 280, height: 150 },
+          videoConstraints: targetCam
+            ? { deviceId: { exact: targetCam }, width: { ideal: 1920 }, height: { ideal: 1080 }, focusMode: "continuous" }
+            : { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 }, focusMode: "continuous" }
+        };
+
+        await html5QrCode.start(camConfig, scanConfig, onScanSuccess);
+        setStatus("Наведіть камеру на QR-код або штрих-код");
+
+        // Якщо список камер ще не завантажився до надання дозволу — підвантажимо зараз
+        if (camSelect.options.length === 0) {
+          await loadCameraList();
+        }
+
+        // Налаштування зуму, якщо обраний модуль його підтримує
         const caps = html5QrCode.getRunningTrackCameraCapabilities();
         if (caps && caps.zoomFeature && caps.zoomFeature().isSupported()) {
           const zf = caps.zoomFeature();
           const minZ = zf.min();
           const maxZ = Math.min(zf.max(), 5);
-          const defaultZ = Math.min(2, maxZ);
 
           zoomSlider.min = minZ;
           zoomSlider.max = maxZ;
           zoomSlider.step = 0.1;
-          zoomSlider.value = defaultZ;
-          zoomVal.textContent = defaultZ.toFixed(1) + "x";
+          zoomSlider.value = minZ;
+          zoomVal.textContent = minZ.toFixed(1) + "x";
           zoomBox.style.display = "block";
 
-          await zf.apply(defaultZ);
           zoomSlider.oninput = () => {
             const val = parseFloat(zoomSlider.value);
             zoomVal.textContent = val.toFixed(1) + "x";
             zf.apply(val).catch(() => {});
           };
+        } else {
+          zoomBox.style.display = "none";
         }
       } catch (err) {
         setStatus("Помилка камери: " + err, "err");
@@ -218,9 +269,19 @@
       isScanning = false;
       readerEl.style.display = "none";
       zoomBox.style.display = "none";
+      camBox.style.display = "none";
       btnScan.textContent = "📷 СКАНЕР";
       btnScan.classList.remove("active");
     }
+
+    camSelect.addEventListener("change", async () => {
+      const selectedId = camSelect.value;
+      localStorage.setItem("preferredCameraId", selectedId);
+      if (isScanning) {
+        try { await html5QrCode.stop(); } catch (_) {}
+        startScanner(selectedId);
+      }
+    });
 
     btnScan.addEventListener("click", () => {
       if (isScanning) stopScanner();
