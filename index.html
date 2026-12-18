@@ -13,6 +13,10 @@
     .btn-scan { width: 100%; padding: 16px; font-size: 18px; font-weight: bold; border: none; border-radius: 12px; background: #1976d2; color: #fff; cursor: pointer; margin-bottom: 12px; }
     .btn-scan.active { background: #616161; }
     #reader { width: 100%; border-radius: 12px; overflow: hidden; background: #000; display: none; margin-bottom: 12px; }
+    #zoom-box { display: none; background: #1e1e1e; padding: 10px 14px; border-radius: 10px; margin-bottom: 12px; }
+    .zoom-header { display: flex; justify-content: space-between; font-size: 13px; color: #aaa; }
+    #zoom-val { color: #4fc3f7; font-weight: bold; }
+    #zoom-slider { width: 100%; margin-top: 6px; }
     .panel { width: 100%; background: #1e1e1e; padding: 16px; border-radius: 12px; margin-bottom: 14px; }
     .label { font-size: 13px; color: #aaa; margin-bottom: 4px; }
     #code-display { font-size: 20px; font-weight: bold; color: #4fc3f7; min-height: 26px; word-break: break-all; margin-bottom: 10px; }
@@ -55,6 +59,14 @@
 
     <button class="btn-scan" id="btn-scan">📷 СКАНЕР</button>
     <div id="reader"></div>
+
+    <div id="zoom-box">
+      <div class="zoom-header">
+        <span>Зум камери (для дрібних кодів):</span>
+        <span id="zoom-val">2.0x</span>
+      </div>
+      <input type="range" id="zoom-slider" min="1" max="4" step="0.1" value="2">
+    </div>
 
     <!-- Блок перевірки залишку -->
     <div class="panel">
@@ -110,6 +122,9 @@
 
     const btnScan = document.getElementById("btn-scan");
     const readerEl = document.getElementById("reader");
+    const zoomBox = document.getElementById("zoom-box");
+    const zoomSlider = document.getElementById("zoom-slider");
+    const zoomVal = document.getElementById("zoom-val");
     const searchInput = document.getElementById("search-input");
     const btnSearch = document.getElementById("btn-search");
     const searchResults = document.getElementById("search-results");
@@ -140,7 +155,11 @@
       Html5QrcodeSupportedFormats.UPC_E,
       Html5QrcodeSupportedFormats.ITF
     ];
-    const html5QrCode = new Html5Qrcode("reader", { formatsToSupport: formats });
+
+    const html5QrCode = new Html5Qrcode("reader", {
+      formatsToSupport: formats,
+      experimentalFeatures: { useBarCodeDetectorIfSupported: true }
+    });
 
     async function startScanner() {
       readerEl.style.display = "block";
@@ -152,9 +171,40 @@
       try {
         await html5QrCode.start(
           { facingMode: "environment" },
-          { fps: 10, qrbox: { width: 270, height: 170 } },
+          {
+            fps: 15,
+            qrbox: { width: 280, height: 150 },
+            videoConstraints: {
+              facingMode: "environment",
+              width: { ideal: 1920 },
+              height: { ideal: 1080 },
+              focusMode: "continuous"
+            }
+          },
           onScanSuccess
         );
+
+        const caps = html5QrCode.getRunningTrackCameraCapabilities();
+        if (caps && caps.zoomFeature && caps.zoomFeature().isSupported()) {
+          const zf = caps.zoomFeature();
+          const minZ = zf.min();
+          const maxZ = Math.min(zf.max(), 5);
+          const defaultZ = Math.min(2, maxZ);
+
+          zoomSlider.min = minZ;
+          zoomSlider.max = maxZ;
+          zoomSlider.step = 0.1;
+          zoomSlider.value = defaultZ;
+          zoomVal.textContent = defaultZ.toFixed(1) + "x";
+          zoomBox.style.display = "block";
+
+          await zf.apply(defaultZ);
+          zoomSlider.oninput = () => {
+            const val = parseFloat(zoomSlider.value);
+            zoomVal.textContent = val.toFixed(1) + "x";
+            zf.apply(val).catch(() => {});
+          };
+        }
       } catch (err) {
         setStatus("Помилка камери: " + err, "err");
         stopScanner();
@@ -167,6 +217,7 @@
       }
       isScanning = false;
       readerEl.style.display = "none";
+      zoomBox.style.display = "none";
       btnScan.textContent = "📷 СКАНЕР";
       btnScan.classList.remove("active");
     }
@@ -203,117 +254,5 @@
     }
 
     async function loadItemInfo(code) {
-      nameDisplay.textContent = "Пошук...";
-      stockDisplay.textContent = "...";
+      nameDisplay.textContent = "Пошук
 
-      try {
-        const res = await fetch(`${SCRIPT_URL}?code=${encodeURIComponent(code)}`);
-        const data = await res.json();
-        if (code !== currentCode) return;
-
-        if (data.found) {
-          nameDisplay.textContent = data.name || "(без назви)";
-          stockDisplay.textContent = data.stock;
-        } else {
-          nameDisplay.textContent = "Немає на складі";
-          stockDisplay.textContent = "0";
-          newItemBox.style.display = "block";
-        }
-      } catch (err) {
-        if (code !== currentCode) return;
-        nameDisplay.textContent = "Помилка завантаження";
-        stockDisplay.textContent = "—";
-      }
-    }
-
-    // --- Пошук по складу ---
-    async function runSearch() {
-      const q = searchInput.value.trim();
-      if (!q) {
-        searchResults.innerHTML = "";
-        return;
-      }
-
-      searchResults.innerHTML = '<div class="res-empty">Пошук...</div>';
-      try {
-        const res = await fetch(`${SCRIPT_URL}?search=${encodeURIComponent(q)}`);
-        const data = await res.json();
-        const items = data.results || [];
-
-        if (items.length === 0) {
-          searchResults.innerHTML = '<div class="res-empty">Нічого не знайдено</div>';
-          return;
-        }
-
-        searchResults.innerHTML = "";
-        items.forEach(item => {
-          const div = document.createElement("div");
-          div.className = "res-item";
-          div.innerHTML = `
-            <div>
-              <div class="res-name">${item.name || "(без назви)"}</div>
-              <div class="res-code">${item.code}</div>
-            </div>
-            <div class="res-stock">${item.stock} шт</div>
-          `;
-          div.addEventListener("click", () => {
-            selectCode(item.code, item.name, item.stock);
-            searchResults.innerHTML = "";
-            searchInput.value = "";
-          });
-          searchResults.appendChild(div);
-        });
-      } catch (err) {
-        searchResults.innerHTML = '<div class="res-empty">Помилка пошуку</div>';
-      }
-    }
-
-    btnSearch.addEventListener("click", runSearch);
-    searchInput.addEventListener("keydown", e => {
-      if (e.key === "Enter") runSearch();
-    });
-
-    // --- Збереження руху ---
-    async function sendUpdate(sign) {
-      const qty = Math.abs(parseInt(qtyInput.value, 10));
-      if (!currentCode || !qty || qty <= 0) {
-        setStatus("Введіть коректну кількість", "err");
-        return;
-      }
-
-      const delta = sign * qty;
-      const newName = newItemBox.style.display === "block" ? newNameInput.value.trim() : "";
-
-      btnPlus.disabled = true;
-      btnMinus.disabled = true;
-      setStatus("Зберігаю...");
-
-      try {
-        await fetch(SCRIPT_URL, {
-          method: "POST",
-          mode: "no-cors",
-          headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({ code: currentCode, delta: delta, name: newName })
-        });
-
-        setStatus(`Збережено: ${currentCode} (${delta > 0 ? "+" + delta : delta})`, "ok");
-        if (navigator.vibrate) navigator.vibrate([40, 40, 40]);
-        qtyInput.value = 1;
-        currentCode = "";
-        codeDisplay.textContent = "—";
-        nameDisplay.textContent = "—";
-        stockDisplay.textContent = "—";
-        newItemBox.style.display = "none";
-        newNameInput.value = "";
-      } catch (err) {
-        setStatus("Помилка мережі: " + err.message, "err");
-        btnPlus.disabled = false;
-        btnMinus.disabled = false;
-      }
-    }
-
-    btnPlus.addEventListener("click", () => sendUpdate(1));
-    btnMinus.addEventListener("click", () => sendUpdate(-1));
-  </script>
-</body>
-</html>
