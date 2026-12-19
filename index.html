@@ -4,7 +4,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Склад QR</title>
-  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <style>
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { margin: 0; padding: 16px; background: #121212; color: #f5f5f5; display: flex; flex-direction: column; align-items: center; }
@@ -12,7 +11,13 @@
     .container { width: 100%; max-width: 420px; }
     .btn-scan { width: 100%; padding: 16px; font-size: 18px; font-weight: bold; border: none; border-radius: 12px; background: #1976d2; color: #fff; cursor: pointer; margin-bottom: 12px; }
     .btn-scan.active { background: #616161; }
-    #reader { width: 100%; border-radius: 12px; overflow: hidden; background: #000; display: none; margin-bottom: 12px; }
+
+    /* Вікно камери та рамка прицілювання */
+    #reader { position: relative; width: 100%; border-radius: 12px; overflow: hidden; background: #000; display: none; margin-bottom: 12px; aspect-ratio: 4 / 3; }
+    #video { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .scan-overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+    .scan-frame { width: 88%; height: 55%; border: 2px solid #4fc3f7; border-radius: 10px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45); }
+
     .panel { width: 100%; background: #1e1e1e; padding: 16px; border-radius: 12px; margin-bottom: 14px; }
     .label { font-size: 13px; color: #aaa; margin-bottom: 4px; }
     input[type="text"], input[type="number"] { width: 100%; font-size: 16px; padding: 10px 12px; border-radius: 8px; border: 1px solid #444; background: #2c2c2c; color: #fff; }
@@ -55,7 +60,11 @@
   <div class="container">
 
     <button class="btn-scan" id="btn-scan">📷 СКАНЕР</button>
-    <div id="reader"></div>
+
+    <div id="reader">
+      <video id="video" playsinline muted autoplay></video>
+      <div class="scan-overlay"><div class="scan-frame"></div></div>
+    </div>
 
     <!-- Блок перевірки залишку -->
     <div class="panel">
@@ -103,11 +112,15 @@
 
   </div>
 
-  <script>
+  <script type="module">
+    import { readBarcodes } from "https://cdn.jsdelivr.net/npm/zxing-wasm@2.1.0/dist/es/reader/index.js";
+
     const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyS5ytzCkBgzB-SLt7LqsyWjRq_bx1MB1Uy7ozAxO4mnYzyiMYdB0QSblfGd33s_w8NcA/exec";
 
     let currentCode = "";
     let isScanning = false;
+    let mediaStream = null;
+    let scanTimer = null;
     let editTimer = null;
 
     // Фільтр хибних зчитувань (3 однакові кадри підряд)
@@ -115,8 +128,22 @@
     let matchCount = 0;
     const REQUIRED_MATCHES = 3;
 
+    // Налаштування декодера zxing-wasm (усі основні 1D та 2D формати, включно з Micro QR)
+    const READER_OPTIONS = {
+      tryHarder: true,
+      maxNumberOfSymbols: 1,
+      formats: [
+        "QRCode", "MicroQRCode", "RMQRCode", "DataMatrix", "Aztec", "PDF417",
+        "Code128", "Code39", "Code93", "EAN-13", "EAN-8", "UPC-A", "UPC-E", "ITF", "Codabar"
+      ]
+    };
+
     const btnScan = document.getElementById("btn-scan");
     const readerEl = document.getElementById("reader");
+    const videoEl = document.getElementById("video");
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+
     const searchInput = document.getElementById("search-input");
     const btnSearch = document.getElementById("btn-search");
     const searchResults = document.getElementById("search-results");
@@ -136,40 +163,29 @@
       statusEl.className = type;
     }
 
-    // --- Сканер ---
-    const formats = [
-      Html5QrcodeSupportedFormats.QR_CODE,
-      Html5QrcodeSupportedFormats.DATA_MATRIX,
-      Html5QrcodeSupportedFormats.AZTEC,
-      Html5QrcodeSupportedFormats.PDF_417,
-      Html5QrcodeSupportedFormats.EAN_13,
-      Html5QrcodeSupportedFormats.EAN_8,
-      Html5QrcodeSupportedFormats.CODE_128,
-      Html5QrcodeSupportedFormats.CODE_39,
-      Html5QrcodeSupportedFormats.UPC_A,
-      Html5QrcodeSupportedFormats.UPC_E
-    ];
+    // --- Пошук камери "camera 0, facing back" ---
+    async function findCameraZeroId() {
+      let devices = await navigator.mediaDevices.enumerateDevices();
+      let videoDevices = devices.filter(d => d.kind === "videoinput");
 
-    const html5QrCode = new Html5Qrcode("reader", {
-      formatsToSupport: formats,
-      experimentalFeatures: { useBarCodeDetectorIfSupported: true }
-    });
-
-    async function findCameraZero() {
-      try {
-        const devices = await Html5Qrcode.getCameras();
-        if (!devices || devices.length === 0) return null;
-
-        const exact = devices.find(d => /camera\s*0.*back/i.test(d.label));
-        if (exact) return exact.id;
-
-        const back = devices.find(d => /back|rear|environment/i.test(d.label));
-        return back ? back.id : devices[0].id;
-      } catch (err) {
-        return null;
+      // Якщо браузер ще не віддав назви камер — коротко запитуємо дозвіл
+      if (videoDevices.length > 0 && !videoDevices[0].label) {
+        const tempStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+        tempStream.getTracks().forEach(t => t.stop());
+        devices = await navigator.mediaDevices.enumerateDevices();
+        videoDevices = devices.filter(d => d.kind === "videoinput");
       }
+
+      if (videoDevices.length === 0) return null;
+
+      const exact = videoDevices.find(d => /camera\s*0.*back/i.test(d.label));
+      if (exact) return exact.deviceId;
+
+      const back = videoDevices.find(d => /back|rear|environment/i.test(d.label));
+      return back ? back.deviceId : videoDevices[0].deviceId;
     }
 
+    // --- Запуск і зупинка сканера ---
     async function startScanner() {
       readerEl.style.display = "block";
       btnScan.textContent = "✖ Закрити сканер";
@@ -180,59 +196,101 @@
       setStatus("Запуск камери...");
 
       try {
-        const camId = await findCameraZero();
-        const camConfig = camId ? camId : { facingMode: "environment" };
-        const scanConfig = {
-          fps: 15,
-          qrbox: (viewfinderWidth, viewfinderHeight) => ({
-            width: Math.floor(viewfinderWidth * 0.9),
-            height: Math.floor(viewfinderHeight * 0.45)
-          }),
-          videoConstraints: camId
-            ? { deviceId: { exact: camId }, width: { ideal: 1920 }, height: { ideal: 1080 }, focusMode: "continuous" }
-            : { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 }, focusMode: "continuous" }
-        };
+        const camId = await findCameraZeroId();
+        const videoConstraints = camId
+          ? { deviceId: { exact: camId }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+          : { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } };
 
-        await html5QrCode.start(camConfig, scanConfig, onScanSuccess);
+        mediaStream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
+
+        // Спроба увімкнути безперервний автофокус, якщо камера підтримує
+        const track = mediaStream.getVideoTracks()[0];
+        if (track && track.applyConstraints) {
+          track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(() => {});
+        }
+
+        videoEl.srcObject = mediaStream;
+        await videoEl.play();
         setStatus("Наведіть камеру на код");
+        scanLoop();
       } catch (err) {
-        setStatus("Помилка камери: " + err, "err");
+        setStatus("Помилка камери: " + err.message, "err");
         stopScanner();
       }
     }
 
-    async function stopScanner() {
-      if (isScanning) {
-        try { await html5QrCode.stop(); } catch (_) {}
-      }
+    function stopScanner() {
       isScanning = false;
+      if (scanTimer) {
+        clearTimeout(scanTimer);
+        scanTimer = null;
+      }
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(t => t.stop());
+        mediaStream = null;
+      }
+      videoEl.srcObject = null;
       readerEl.style.display = "none";
       btnScan.textContent = "📷 СКАНЕР";
       btnScan.classList.remove("active");
+    }
+
+    async function scanLoop() {
+      if (!isScanning) return;
+
+      if (videoEl.readyState >= 2 && videoEl.videoWidth > 0) {
+        try {
+          // Вирізаємо центральну область (90% ширини, 60% висоти) для швидкості й точності
+          const vw = videoEl.videoWidth;
+          const vh = videoEl.videoHeight;
+          const cropW = Math.floor(vw * 0.9);
+          const cropH = Math.floor(vh * 0.6);
+          const cropX = Math.floor((vw - cropW) / 2);
+          const cropY = Math.floor((vh - cropH) / 2);
+
+          if (canvas.width !== cropW || canvas.height !== cropH) {
+            canvas.width = cropW;
+            canvas.height = cropH;
+          }
+
+          ctx.drawImage(videoEl, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+          const imageData = ctx.getImageData(0, 0, cropW, cropH);
+          const results = await readBarcodes(imageData, READER_OPTIONS);
+
+          if (!isScanning) return;
+
+          if (results && results.length > 0 && results[0].text) {
+            const cleaned = results[0].text.trim();
+            if (cleaned) {
+              if (cleaned === lastCandidate) {
+                matchCount++;
+              } else {
+                lastCandidate = cleaned;
+                matchCount = 1;
+              }
+
+              if (matchCount >= REQUIRED_MATCHES) {
+                if (navigator.vibrate) navigator.vibrate(50);
+                stopScanner();
+                selectCode(cleaned);
+                return;
+              }
+            }
+          }
+        } catch (err) {
+          // Ігноруємо одиничні помилки кадру
+        }
+      }
+
+      if (isScanning) {
+        scanTimer = setTimeout(scanLoop, 80);
+      }
     }
 
     btnScan.addEventListener("click", () => {
       if (isScanning) stopScanner();
       else startScanner();
     });
-
-    function onScanSuccess(decodedText) {
-      const cleaned = decodedText.trim();
-      if (!cleaned) return;
-
-      if (cleaned === lastCandidate) {
-        matchCount++;
-      } else {
-        lastCandidate = cleaned;
-        matchCount = 1;
-      }
-
-      if (matchCount < REQUIRED_MATCHES) return;
-
-      if (navigator.vibrate) navigator.vibrate(50);
-      stopScanner();
-      selectCode(cleaned);
-    }
 
     // --- Вибір та редагування коду ---
     function selectCode(code, knownName = null, knownStock = null) {
