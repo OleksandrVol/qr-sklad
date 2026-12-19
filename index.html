@@ -12,32 +12,44 @@
     .btn-scan { width: 100%; padding: 16px; font-size: 18px; font-weight: bold; border: none; border-radius: 12px; background: #1976d2; color: #fff; cursor: pointer; margin-bottom: 12px; }
     .btn-scan.active { background: #616161; }
 
-    /* Вікно камери та рамка прицілювання */
-    #reader { position: relative; width: 100%; border-radius: 12px; overflow: hidden; background: #000; display: none; margin-bottom: 12px; aspect-ratio: 1 / 1; }
+    /* Вікно камери */
+    #reader { position: relative; width: 100%; border-radius: 12px; overflow: hidden; background: #000; display: none; margin-bottom: 12px; aspect-ratio: 3 / 4; }
     #video { width: 100%; height: 100%; object-fit: cover; display: block; }
     .scan-overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
     .scan-frame { width: 90%; height: 65%; border: 2px solid #4fc3f7; border-radius: 10px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45); }
 
     .panel { width: 100%; background: #1e1e1e; padding: 16px; border-radius: 12px; margin-bottom: 14px; }
     .label { font-size: 13px; color: #aaa; margin-bottom: 4px; }
-    input[type="text"], input[type="number"] { width: 100%; font-size: 16px; padding: 10px 12px; border-radius: 8px; border: 1px solid #444; background: #2c2c2c; color: #fff; }
+    input[type="text"], input[type="number"], select { width: 100%; font-size: 16px; padding: 10px 12px; border-radius: 8px; border: 1px solid #444; background: #2c2c2c; color: #fff; }
     #code-input { font-size: 19px; font-weight: bold; color: #4fc3f7; margin-bottom: 10px; }
-    #code-input:focus { outline: none; border-color: #4fc3f7; }
-    .info-box { background: #262626; padding: 10px 12px; border-radius: 8px; margin-bottom: 14px; }
+    #code-input:focus, select:focus { outline: none; border-color: #4fc3f7; }
+
+    .info-box { background: #262626; padding: 10px 12px; border-radius: 8px; margin-bottom: 12px; }
     .info-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 4px; }
     .info-row:last-child { margin-bottom: 0; }
     #name-display { font-size: 16px; font-weight: 600; color: #fff; text-align: right; }
     #stock-display { font-size: 18px; font-weight: bold; color: #ffd54f; }
-    #new-item-box { display: none; margin-bottom: 14px; }
+    #all-stocks { font-size: 12px; color: #90caf9; margin-top: 6px; padding-top: 6px; border-top: 1px solid #333; display: none; }
+
+    .field-block { margin-bottom: 12px; }
+    #new-item-box { display: none; margin-bottom: 12px; }
     #new-name { border-color: #4fc3f7; }
+
     .qty-row { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
     #qty { font-size: 24px; text-align: center; }
-    .btn-row { display: flex; gap: 12px; }
-    .btn-action { flex: 1; padding: 16px; font-size: 20px; font-weight: bold; border: none; border-radius: 10px; color: #fff; cursor: pointer; }
+
+    .btn-row { display: flex; gap: 10px; margin-bottom: 10px; }
+    .btn-action { flex: 1; padding: 15px 10px; font-size: 19px; font-weight: bold; border: none; border-radius: 10px; color: #fff; cursor: pointer; }
     button:active { opacity: 0.8; }
     button:disabled { opacity: 0.4; }
     .btn-plus { background: #2e7d32; }
     .btn-minus { background: #c62828; }
+    .btn-transfer { width: 100%; padding: 13px; font-size: 16px; font-weight: bold; border: none; border-radius: 10px; background: #ef6c00; color: #fff; cursor: pointer; }
+
+    /* Блок переміщення */
+    #transfer-box { display: none; background: #262626; padding: 12px; border-radius: 10px; margin-top: 10px; border: 1px solid #ef6c00; }
+    .btn-confirm-transfer { width: 100%; margin-top: 10px; padding: 12px; font-size: 16px; font-weight: bold; border: none; border-radius: 8px; background: #ef6c00; color: #fff; cursor: pointer; }
+
     #status { margin-top: 12px; font-size: 15px; text-align: center; min-height: 20px; color: #ddd; }
     .ok { color: #81c784 !important; }
     .err { color: #e57373 !important; }
@@ -45,12 +57,14 @@
     /* Пошук */
     .search-row { display: flex; gap: 8px; }
     .btn-search { padding: 0 18px; font-size: 15px; font-weight: bold; border: none; border-radius: 8px; background: #0288d1; color: #fff; cursor: pointer; white-space: nowrap; }
-    #search-results { margin-top: 12px; max-height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+    #search-results { margin-top: 12px; max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
     .res-item { background: #262626; padding: 10px 12px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; gap: 10px; cursor: pointer; border: 1px solid #333; }
     .res-item:active { background: #333; }
     .res-name { font-size: 15px; font-weight: 600; color: #fff; }
     .res-code { font-size: 12px; color: #90caf9; margin-top: 2px; }
-    .res-stock { font-size: 18px; font-weight: bold; color: #ffd54f; white-space: nowrap; }
+    .res-right { text-align: right; white-space: nowrap; }
+    .res-stock { font-size: 18px; font-weight: bold; color: #ffd54f; }
+    .res-warehouse { font-size: 12px; color: #81c784; margin-top: 2px; }
     .res-empty { font-size: 14px; color: #aaa; text-align: center; padding: 8px 0; }
   </style>
 </head>
@@ -87,9 +101,15 @@
           <span id="name-display">—</span>
         </div>
         <div class="info-row">
-          <span class="label">Залишок на складі:</span>
+          <span class="label">Залишок на обраному складі:</span>
           <span id="stock-display">—</span>
         </div>
+        <div id="all-stocks"></div>
+      </div>
+
+      <div class="field-block">
+        <div class="label" id="warehouse-label">Склад:</div>
+        <select id="warehouse-select"></select>
       </div>
 
       <div id="new-item-box">
@@ -107,6 +127,14 @@
         <button class="btn-action btn-plus" id="btn-plus" disabled>+ Додати</button>
       </div>
 
+      <button class="btn-transfer" id="btn-transfer" disabled>⇄ Перемістити на інший склад</button>
+
+      <div id="transfer-box">
+        <div class="label">Куди перемістити:</div>
+        <select id="transfer-to-select"></select>
+        <button class="btn-confirm-transfer" id="btn-confirm-transfer">Підтвердити переміщення</button>
+      </div>
+
       <div id="status">Натисніть «СКАНЕР» або знайдіть деталь вище</div>
     </div>
 
@@ -117,18 +145,26 @@
 
     const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyS5ytzCkBgzB-SLt7LqsyWjRq_bx1MB1Uy7ozAxO4mnYzyiMYdB0QSblfGd33s_w8NcA/exec";
 
+    const WAREHOUSES = [
+      "Склад Vol",
+      "Склад Фірма",
+      "Склад 2",
+      "Склад 3",
+      "Склад 4",
+      "Склад Нал."
+    ];
+
     let currentCode = "";
+    let foundItems = []; // знайдені записи поточного коду по всіх складах
     let isScanning = false;
     let mediaStream = null;
     let scanTimer = null;
     let editTimer = null;
 
-    // Фільтр хибних зчитувань (3 однакові кадри підряд)
     let lastCandidate = "";
     let matchCount = 0;
     const REQUIRED_MATCHES = 3;
 
-    // Налаштування декодера zxing-wasm (усі основні 1D та 2D формати, включно з Micro QR)
     const READER_OPTIONS = {
       tryHarder: true,
       maxNumberOfSymbols: 1,
@@ -151,24 +187,84 @@
     const codeInput = document.getElementById("code-input");
     const nameDisplay = document.getElementById("name-display");
     const stockDisplay = document.getElementById("stock-display");
+    const allStocksEl = document.getElementById("all-stocks");
+    const warehouseLabel = document.getElementById("warehouse-label");
+    const warehouseSelect = document.getElementById("warehouse-select");
     const newItemBox = document.getElementById("new-item-box");
     const newNameInput = document.getElementById("new-name");
     const qtyInput = document.getElementById("qty");
     const btnPlus = document.getElementById("btn-plus");
     const btnMinus = document.getElementById("btn-minus");
+    const btnTransfer = document.getElementById("btn-transfer");
+    const transferBox = document.getElementById("transfer-box");
+    const transferToSelect = document.getElementById("transfer-to-select");
+    const btnConfirmTransfer = document.getElementById("btn-confirm-transfer");
     const statusEl = document.getElementById("status");
+
+    // Заповнюємо списки складів
+    WAREHOUSES.forEach(w => {
+      const opt1 = document.createElement("option");
+      opt1.value = w;
+      opt1.textContent = w;
+      warehouseSelect.appendChild(opt1);
+
+      const opt2 = document.createElement("option");
+      opt2.value = w;
+      opt2.textContent = w;
+      transferToSelect.appendChild(opt2);
+    });
 
     function setStatus(text, type = "") {
       statusEl.textContent = text;
       statusEl.className = type;
     }
 
+    function updateTransferToOptions() {
+      const fromW = warehouseSelect.value;
+      transferToSelect.innerHTML = "";
+      WAREHOUSES.filter(w => w !== fromW).forEach(w => {
+        const opt = document.createElement("option");
+        opt.value = w;
+        opt.textContent = w;
+        transferToSelect.appendChild(opt);
+      });
+    }
+    updateTransferToOptions();
+
+    function refreshSelectedWarehouseView() {
+      const selectedW = warehouseSelect.value;
+      updateTransferToOptions();
+
+      if (!currentCode) return;
+
+      const match = foundItems.find(it => it.warehouse === selectedW);
+      if (match) {
+        nameDisplay.textContent = match.name || "(без назви)";
+        stockDisplay.textContent = match.stock;
+        newItemBox.style.display = "none";
+        warehouseLabel.textContent = "Склад:";
+      } else if (foundItems.length > 0) {
+        // Деталь є на інших складах, але на обраному її ще немає
+        nameDisplay.textContent = foundItems[0].name || "(без назви)";
+        stockDisplay.textContent = "0";
+        newItemBox.style.display = "none";
+        warehouseLabel.textContent = "Склад (додасться на цей склад):";
+      } else {
+        // Зовсім нова деталь
+        nameDisplay.textContent = "Немає на складах";
+        stockDisplay.textContent = "0";
+        newItemBox.style.display = "block";
+        warehouseLabel.textContent = "На який склад зберегти:";
+      }
+    }
+
+    warehouseSelect.addEventListener("change", refreshSelectedWarehouseView);
+
     // --- Пошук камери "camera 0, facing back" ---
     async function findCameraZeroId() {
       let devices = await navigator.mediaDevices.enumerateDevices();
       let videoDevices = devices.filter(d => d.kind === "videoinput");
 
-      // Якщо браузер ще не віддав назви камер — коротко запитуємо дозвіл
       if (videoDevices.length > 0 && !videoDevices[0].label) {
         const tempStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
         tempStream.getTracks().forEach(t => t.stop());
@@ -203,7 +299,6 @@
 
         mediaStream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
 
-        // Спроба увімкнути безперервний автофокус, якщо камера підтримує
         const track = mediaStream.getVideoTracks()[0];
         if (track && track.applyConstraints) {
           track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(() => {});
@@ -240,11 +335,10 @@
 
       if (videoEl.readyState >= 2 && videoEl.videoWidth > 0) {
         try {
-          // Вирізаємо центральну область (90% ширини, 60% висоти) для швидкості й точності
           const vw = videoEl.videoWidth;
           const vh = videoEl.videoHeight;
           const cropW = Math.floor(vw * 0.9);
-          const cropH = Math.floor(vh * 0.6);
+          const cropH = Math.floor(vh * 0.65);
           const cropX = Math.floor((vw - cropW) / 2);
           const cropY = Math.floor((vh - cropH) / 2);
 
@@ -277,9 +371,7 @@
               }
             }
           }
-        } catch (err) {
-          // Ігноруємо одиничні помилки кадру
-        }
+        } catch (err) {}
       }
 
       if (isScanning) {
@@ -293,26 +385,38 @@
     });
 
     // --- Вибір та редагування коду ---
-    function selectCode(code, knownName = null, knownStock = null) {
+    function setButtonsEnabled(enabled) {
+      btnPlus.disabled = !enabled;
+      btnMinus.disabled = !enabled;
+      btnTransfer.disabled = !enabled;
+    }
+
+    function selectCode(code, knownItem = null) {
       currentCode = code;
       codeInput.value = currentCode;
-      btnPlus.disabled = !currentCode;
-      btnMinus.disabled = !currentCode;
+      transferBox.style.display = "none";
       newItemBox.style.display = "none";
       newNameInput.value = "";
+      allStocksEl.style.display = "none";
+      allStocksEl.textContent = "";
+
+      setButtonsEnabled(!!currentCode);
 
       if (!currentCode) {
+        foundItems = [];
         nameDisplay.textContent = "—";
         stockDisplay.textContent = "—";
+        warehouseLabel.textContent = "Склад:";
         setStatus("Натисніть «СКАНЕР» або знайдіть деталь вище");
         return;
       }
 
       setStatus("Оберіть дію для " + currentCode);
 
-      if (knownName !== null && knownStock !== null) {
-        nameDisplay.textContent = knownName || "(без назви)";
-        stockDisplay.textContent = knownStock;
+      if (knownItem) {
+        foundItems = [knownItem];
+        warehouseSelect.value = knownItem.warehouse;
+        refreshSelectedWarehouseView();
       } else {
         loadItemInfo(currentCode);
       }
@@ -322,12 +426,14 @@
       clearTimeout(editTimer);
       const val = codeInput.value.trim();
       currentCode = val;
-      btnPlus.disabled = !val;
-      btnMinus.disabled = !val;
+      transferBox.style.display = "none";
+      setButtonsEnabled(!!val);
 
       if (!val) {
+        foundItems = [];
         nameDisplay.textContent = "—";
         stockDisplay.textContent = "—";
+        allStocksEl.style.display = "none";
         newItemBox.style.display = "none";
         return;
       }
@@ -347,6 +453,7 @@
     async function loadItemInfo(code) {
       nameDisplay.textContent = "Пошук...";
       stockDisplay.textContent = "...";
+      allStocksEl.style.display = "none";
       newItemBox.style.display = "none";
       newNameInput.value = "";
 
@@ -355,14 +462,16 @@
         const data = await res.json();
         if (code !== currentCode) return;
 
-        if (data.found) {
-          nameDisplay.textContent = data.name || "(без назви)";
-          stockDisplay.textContent = data.stock;
-        } else {
-          nameDisplay.textContent = "Немає на складі";
-          stockDisplay.textContent = "0";
-          newItemBox.style.display = "block";
+        foundItems = data.items || [];
+
+        if (foundItems.length > 0) {
+          warehouseSelect.value = foundItems[0].warehouse;
+          if (foundItems.length > 1) {
+            allStocksEl.textContent = "Є на складах: " + foundItems.map(i => `${i.warehouse} (${i.stock} шт)`).join(" • ");
+            allStocksEl.style.display = "block";
+          }
         }
+        refreshSelectedWarehouseView();
       } catch (err) {
         if (code !== currentCode) return;
         nameDisplay.textContent = "Помилка завантаження";
@@ -370,7 +479,7 @@
       }
     }
 
-    // --- Пошук по складу ---
+    // --- Пошук по всіх складах ---
     async function runSearch() {
       const q = searchInput.value.trim();
       if (!q) {
@@ -398,10 +507,13 @@
               <div class="res-name">${item.name || "(без назви)"}</div>
               <div class="res-code">${item.code}</div>
             </div>
-            <div class="res-stock">${item.stock} шт</div>
+            <div class="res-right">
+              <div class="res-stock">${item.stock} шт</div>
+              <div class="res-warehouse">${item.warehouse}</div>
+            </div>
           `;
           div.addEventListener("click", () => {
-            selectCode(item.code, item.name, item.stock);
+            selectCode(item.code, item);
             searchResults.innerHTML = "";
             searchInput.value = "";
           });
@@ -417,20 +529,39 @@
       if (e.key === "Enter") runSearch();
     });
 
-    // --- Збереження руху ---
+    // --- Скидання форми після операції ---
+    function resetForm() {
+      qtyInput.value = 1;
+      currentCode = "";
+      foundItems = [];
+      codeInput.value = "";
+      nameDisplay.textContent = "—";
+      stockDisplay.textContent = "—";
+      allStocksEl.style.display = "none";
+      newItemBox.style.display = "none";
+      newNameInput.value = "";
+      transferBox.style.display = "none";
+      warehouseLabel.textContent = "Склад:";
+      setButtonsEnabled(false);
+    }
+
+    // --- Додавання / Списання ---
     async function sendUpdate(sign) {
       const code = codeInput.value.trim();
       const qty = Math.abs(parseInt(qtyInput.value, 10));
+      const warehouse = warehouseSelect.value;
+
       if (!code || !qty || qty <= 0) {
         setStatus("Введіть коректний код і кількість", "err");
         return;
       }
 
       const delta = sign * qty;
-      const newName = newItemBox.style.display === "block" ? newNameInput.value.trim() : "";
+      const itemName = newItemBox.style.display === "block"
+        ? newNameInput.value.trim()
+        : (foundItems[0] ? foundItems[0].name : "");
 
-      btnPlus.disabled = true;
-      btnMinus.disabled = true;
+      setButtonsEnabled(false);
       setStatus("Зберігаю...");
 
       try {
@@ -438,27 +569,77 @@
           method: "POST",
           mode: "no-cors",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({ code: code, delta: delta, name: newName })
+          body: JSON.stringify({
+            action: "update",
+            code: code,
+            delta: delta,
+            name: itemName,
+            warehouse: warehouse
+          })
         });
 
-        setStatus(`Збережено: ${code} (${delta > 0 ? "+" + delta : delta})`, "ok");
+        setStatus(`Збережено [${warehouse}]: ${code} (${delta > 0 ? "+" + delta : delta})`, "ok");
         if (navigator.vibrate) navigator.vibrate([40, 40, 40]);
-        qtyInput.value = 1;
-        currentCode = "";
-        codeInput.value = "";
-        nameDisplay.textContent = "—";
-        stockDisplay.textContent = "—";
-        newItemBox.style.display = "none";
-        newNameInput.value = "";
+        resetForm();
       } catch (err) {
         setStatus("Помилка мережі: " + err.message, "err");
-        btnPlus.disabled = false;
-        btnMinus.disabled = false;
+        setButtonsEnabled(true);
       }
     }
 
     btnPlus.addEventListener("click", () => sendUpdate(1));
     btnMinus.addEventListener("click", () => sendUpdate(-1));
+
+    // --- Переміщення між складами ---
+    btnTransfer.addEventListener("click", () => {
+      updateTransferToOptions();
+      transferBox.style.display = transferBox.style.display === "block" ? "none" : "block";
+    });
+
+    btnConfirmTransfer.addEventListener("click", async () => {
+      const code = codeInput.value.trim();
+      const qty = Math.abs(parseInt(qtyInput.value, 10));
+      const fromW = warehouseSelect.value;
+      const toW = transferToSelect.value;
+
+      if (!code || !qty || qty <= 0 || !toW || fromW === toW) {
+        setStatus("Перевірте код, кількість та склади", "err");
+        return;
+      }
+
+      const itemName = newItemBox.style.display === "block"
+        ? newNameInput.value.trim()
+        : (foundItems[0] ? foundItems[0].name : "");
+
+      setButtonsEnabled(false);
+      btnConfirmTransfer.disabled = true;
+      setStatus(`Переміщую ${qty} шт: ${fromW} → ${toW}...`);
+
+      try {
+        await fetch(SCRIPT_URL, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "transfer",
+            code: code,
+            qty: qty,
+            name: itemName,
+            fromWarehouse: fromW,
+            toWarehouse: toW
+          })
+        });
+
+        setStatus(`Переміщено ${qty} шт: ${fromW} → ${toW}`, "ok");
+        if (navigator.vibrate) navigator.vibrate([40, 40, 40]);
+        btnConfirmTransfer.disabled = false;
+        resetForm();
+      } catch (err) {
+        setStatus("Помилка мережі: " + err.message, "err");
+        setButtonsEnabled(true);
+        btnConfirmTransfer.disabled = false;
+      }
+    });
   </script>
 </body>
 </html>
