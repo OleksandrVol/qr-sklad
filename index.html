@@ -25,8 +25,18 @@
     .panel { width: 100%; background: #1e1e1e; padding: 16px; border-radius: 12px; margin-bottom: 14px; }
     .label { font-size: 13px; color: #aaa; margin-bottom: 4px; }
     input[type="text"], input[type="number"], select { width: 100%; font-size: 16px; padding: 10px 12px; border-radius: 8px; border: 1px solid #444; background: #2c2c2c; color: #fff; }
-    #code-input { font-size: 19px; font-weight: bold; color: #4fc3f7; margin-bottom: 10px; }
     #code-input:focus, select:focus { outline: none; border-color: #4fc3f7; }
+
+    /* Поле коду + кнопка генерації */
+    .code-row { display: flex; gap: 8px; margin-bottom: 10px; }
+    #code-input { font-size: 19px; font-weight: bold; color: #4fc3f7; }
+    .btn-gen { padding: 0 14px; font-size: 14px; font-weight: bold; border: none; border-radius: 8px; background: #6a1b9a; color: #fff; cursor: pointer; white-space: nowrap; }
+
+    /* Підказки префіксів */
+    #prefix-box { display: none; background: #262626; padding: 10px; border-radius: 8px; margin-bottom: 10px; border: 1px solid #6a1b9a; }
+    .prefix-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .chip { background: #3a224d; color: #e1bee7; border: 1px solid #8e24aa; border-radius: 16px; padding: 5px 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .chip:active { background: #6a1b9a; }
 
     .info-box { background: #262626; padding: 10px 12px; border-radius: 8px; margin-bottom: 12px; }
     .info-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 4px; }
@@ -98,8 +108,16 @@
 
     <!-- Блок дій з обраною деталлю -->
     <div class="panel">
-      <div class="label">Обраний код (можна підправити вручну):</div>
-      <input type="text" id="code-input" placeholder="—">
+      <div class="label">Обраний код (або введіть префікс і натисніть «✨ Код»):</div>
+      <div class="code-row">
+        <input type="text" id="code-input" placeholder="—">
+        <button class="btn-gen" id="btn-gen" disabled>✨ Код</button>
+      </div>
+
+      <div id="prefix-box">
+        <div class="label">Оберіть існуючий префікс або введіть новий вище:</div>
+        <div class="prefix-chips" id="prefix-chips"></div>
+      </div>
 
       <div class="info-box">
         <div class="info-row">
@@ -120,7 +138,7 @@
 
       <div id="new-item-box">
         <div class="label">Нова позиція — введіть назву:</div>
-        <input type="text" id="new-name" placeholder="Наприклад: Болт M4x12">
+        <input type="text" id="new-name" placeholder="Наприклад: AWG 18 white">
       </div>
 
       <div class="label">Кількість:</div>
@@ -160,13 +178,13 @@
       "Склад Нал."
     ];
 
-    // Зчитуємо персональний ID з адреси (?u=...)
     const urlParams = new URLSearchParams(window.location.search);
     const userId = (urlParams.get("u") || "").trim();
     let isAuthorized = false;
 
     let currentCode = "";
     let foundItems = [];
+    let cachedPrefixes = [];
     let isScanning = false;
     let mediaStream = null;
     let scanTimer = null;
@@ -197,6 +215,10 @@
     const searchResults = document.getElementById("search-results");
 
     const codeInput = document.getElementById("code-input");
+    const btnGen = document.getElementById("btn-gen");
+    const prefixBox = document.getElementById("prefix-box");
+    const prefixChips = document.getElementById("prefix-chips");
+
     const nameDisplay = document.getElementById("name-display");
     const stockDisplay = document.getElementById("stock-display");
     const allStocksEl = document.getElementById("all-stocks");
@@ -230,20 +252,97 @@
       statusEl.className = type;
     }
 
-    function setButtonsEnabled(enabled) {
-      const allow = enabled && isAuthorized;
-      btnPlus.disabled = !allow;
-      btnMinus.disabled = !allow;
-      btnTransfer.disabled = !allow;
+    function getSelectedWarehouseStock() {
+      const selectedW = warehouseSelect.value;
+      const match = foundItems.find(it => it.warehouse === selectedW);
+      return match ? Number(match.stock) : 0;
     }
 
-    // --- Перевірка доступу при відкритті сторінки ---
+    function updateActionButtons() {
+      const hasCode = !!currentCode;
+      const avail = getSelectedWarehouseStock();
+      btnGen.disabled = !isAuthorized;
+      btnPlus.disabled = !(hasCode && isAuthorized);
+      // Забороняємо списання та переміщення, якщо на обраному складі 0
+      btnMinus.disabled = !(hasCode && isAuthorized && avail > 0);
+      btnTransfer.disabled = !(hasCode && isAuthorized && avail > 0);
+      if (avail <= 0) transferBox.style.display = "none";
+    }
+
+    // --- Перевірка доступу та завантаження префіксів ---
+    async function loadPrefixes() {
+      try {
+        const res = await fetch(`${SCRIPT_URL}?prefixes=1`);
+        const data = await res.json();
+        cachedPrefixes = data.prefixes || [];
+        renderPrefixChips();
+      } catch (_) {}
+    }
+
+    function renderPrefixChips() {
+      prefixChips.innerHTML = "";
+      if (cachedPrefixes.length === 0) {
+        prefixChips.innerHTML = '<span style="font-size:12px;color:#aaa;">Поки немає збережених префіксів — введіть свій (наприклад, WIRE) і натисніть «✨ Код»</span>';
+        return;
+      }
+      cachedPrefixes.forEach(p => {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "chip";
+        chip.textContent = p;
+        chip.addEventListener("click", () => generateCodeForPrefix(p));
+        prefixChips.appendChild(chip);
+      });
+    }
+
+    async function generateCodeForPrefix(prefix) {
+      const cleanPrefix = prefix.trim().replace(/-+$/, "").toUpperCase();
+      if (!cleanPrefix) return;
+
+      prefixBox.style.display = "none";
+      btnGen.disabled = true;
+      setStatus(`Генерую код для ${cleanPrefix}...`);
+
+      try {
+        const res = await fetch(`${SCRIPT_URL}?nextcode=${encodeURIComponent(cleanPrefix)}`);
+        const data = await res.json();
+        if (data.code) {
+          currentCode = data.code;
+          codeInput.value = data.code;
+          foundItems = [];
+          allStocksEl.style.display = "none";
+          refreshSelectedWarehouseView();
+          newNameInput.focus();
+          setStatus(`Згенеровано ${data.code} — введіть назву та натисніть «+ Додати»`, "ok");
+        } else {
+          setStatus("Не вдалося згенерувати код", "err");
+        }
+      } catch (err) {
+        setStatus("Помилка генерації коду", "err");
+      } finally {
+        updateActionButtons();
+      }
+    }
+
+    btnGen.addEventListener("click", () => {
+      if (!isAuthorized) return;
+      const val = codeInput.value.trim();
+      if (!val) {
+        // Якщо поле порожнє — показуємо або ховаємо підказки префіксів
+        prefixBox.style.display = prefixBox.style.display === "block" ? "none" : "block";
+        if (prefixBox.style.display === "block") loadPrefixes();
+      } else {
+        // Якщо вже введено префікс — генеруємо наступний номер
+        generateCodeForPrefix(val);
+      }
+    });
+
     async function checkUserAccess() {
       if (!userId) {
         isAuthorized = false;
         userBadge.textContent = "👁 Режим перегляду (без ID)";
         userBadge.className = "user-badge readonly";
-        setButtonsEnabled(!!currentCode);
+        updateActionButtons();
         return;
       }
 
@@ -254,6 +353,7 @@
           isAuthorized = true;
           userBadge.textContent = "👤 " + data.name;
           userBadge.className = "user-badge auth";
+          loadPrefixes();
         } else {
           isAuthorized = false;
           userBadge.textContent = "👁 Режим перегляду (недійсний ID)";
@@ -264,7 +364,7 @@
         userBadge.textContent = "⚠️ Помилка перевірки доступу";
         userBadge.className = "user-badge readonly";
       }
-      setButtonsEnabled(!!currentCode);
+      updateActionButtons();
       refreshSelectedWarehouseView();
     }
     checkUserAccess();
@@ -285,7 +385,10 @@
       const selectedW = warehouseSelect.value;
       updateTransferToOptions();
 
-      if (!currentCode) return;
+      if (!currentCode) {
+        updateActionButtons();
+        return;
+      }
 
       const match = foundItems.find(it => it.warehouse === selectedW);
       if (match) {
@@ -304,6 +407,7 @@
         newItemBox.style.display = isAuthorized ? "block" : "none";
         warehouseLabel.textContent = isAuthorized ? "На який склад зберегти:" : "Склад:";
       }
+      updateActionButtons();
     }
 
     warehouseSelect.addEventListener("change", refreshSelectedWarehouseView);
@@ -436,13 +540,12 @@
     function selectCode(code, knownItem = null) {
       currentCode = code;
       codeInput.value = currentCode;
+      prefixBox.style.display = "none";
       transferBox.style.display = "none";
       newItemBox.style.display = "none";
       newNameInput.value = "";
       allStocksEl.style.display = "none";
       allStocksEl.textContent = "";
-
-      setButtonsEnabled(!!currentCode);
 
       if (!currentCode) {
         foundItems = [];
@@ -450,6 +553,7 @@
         stockDisplay.textContent = "—";
         warehouseLabel.textContent = "Склад:";
         setStatus("Натисніть «СКАНЕР» або знайдіть деталь вище");
+        updateActionButtons();
         return;
       }
 
@@ -469,7 +573,7 @@
       const val = codeInput.value.trim();
       currentCode = val;
       transferBox.style.display = "none";
-      setButtonsEnabled(!!val);
+      prefixBox.style.display = "none";
 
       if (!val) {
         foundItems = [];
@@ -477,6 +581,7 @@
         stockDisplay.textContent = "—";
         allStocksEl.style.display = "none";
         newItemBox.style.display = "none";
+        updateActionButtons();
         return;
       }
 
@@ -518,6 +623,7 @@
         if (code !== currentCode) return;
         nameDisplay.textContent = "Помилка завантаження";
         stockDisplay.textContent = "—";
+        updateActionButtons();
       }
     }
 
@@ -583,8 +689,9 @@
       newItemBox.style.display = "none";
       newNameInput.value = "";
       transferBox.style.display = "none";
+      prefixBox.style.display = "none";
       warehouseLabel.textContent = "Склад:";
-      setButtonsEnabled(false);
+      updateActionButtons();
     }
 
     // --- Додавання / Списання ---
@@ -599,12 +706,23 @@
         return;
       }
 
+      // Перевірка на списання в мінус
+      if (sign < 0) {
+        const avail = getSelectedWarehouseStock();
+        if (qty > avail) {
+          setStatus(`Недостатньо на складі (є ${avail} шт)`, "err");
+          return;
+        }
+      }
+
       const delta = sign * qty;
       const itemName = newItemBox.style.display === "block"
         ? newNameInput.value.trim()
         : (foundItems[0] ? foundItems[0].name : "");
 
-      setButtonsEnabled(false);
+      btnPlus.disabled = true;
+      btnMinus.disabled = true;
+      btnTransfer.disabled = true;
       setStatus("Зберігаю...");
 
       try {
@@ -625,9 +743,10 @@
         setStatus(`Збережено [${warehouse}]: ${code} (${delta > 0 ? "+" + delta : delta})`, "ok");
         if (navigator.vibrate) navigator.vibrate([40, 40, 40]);
         resetForm();
+        loadPrefixes();
       } catch (err) {
         setStatus("Помилка мережі: " + err.message, "err");
-        setButtonsEnabled(true);
+        updateActionButtons();
       }
     }
 
@@ -653,11 +772,19 @@
         return;
       }
 
+      const avail = getSelectedWarehouseStock();
+      if (qty > avail) {
+        setStatus(`Недостатньо на ${fromW} (є ${avail} шт)`, "err");
+        return;
+      }
+
       const itemName = newItemBox.style.display === "block"
         ? newNameInput.value.trim()
         : (foundItems[0] ? foundItems[0].name : "");
 
-      setButtonsEnabled(false);
+      btnPlus.disabled = true;
+      btnMinus.disabled = true;
+      btnTransfer.disabled = true;
       btnConfirmTransfer.disabled = true;
       setStatus(`Переміщую ${qty} шт: ${fromW} → ${toW}...`);
 
@@ -683,8 +810,8 @@
         resetForm();
       } catch (err) {
         setStatus("Помилка мережі: " + err.message, "err");
-        setButtonsEnabled(true);
         btnConfirmTransfer.disabled = false;
+        updateActionButtons();
       }
     });
   </script>
