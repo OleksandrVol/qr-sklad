@@ -7,7 +7,11 @@
   <style>
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { margin: 0; padding: 16px; background: #121212; color: #f5f5f5; display: flex; flex-direction: column; align-items: center; }
-    h2 { margin: 0 0 12px 0; font-size: 20px; }
+    h2 { margin: 0 0 6px 0; font-size: 20px; }
+    .user-badge { font-size: 13px; padding: 5px 12px; border-radius: 20px; margin-bottom: 12px; background: #262626; color: #aaa; }
+    .user-badge.auth { background: #1b3b2b; color: #81c784; border: 1px solid #2e7d32; }
+    .user-badge.readonly { background: #3b2e1b; color: #ffd54f; border: 1px solid #ef6c00; }
+
     .container { width: 100%; max-width: 420px; }
     .btn-scan { width: 100%; padding: 16px; font-size: 18px; font-weight: bold; border: none; border-radius: 12px; background: #1976d2; color: #fff; cursor: pointer; margin-bottom: 12px; }
     .btn-scan.active { background: #616161; }
@@ -41,7 +45,7 @@
     .btn-row { display: flex; gap: 10px; margin-bottom: 10px; }
     .btn-action { flex: 1; padding: 15px 10px; font-size: 19px; font-weight: bold; border: none; border-radius: 10px; color: #fff; cursor: pointer; }
     button:active { opacity: 0.8; }
-    button:disabled { opacity: 0.4; }
+    button:disabled { opacity: 0.35; cursor: not-allowed; }
     .btn-plus { background: #2e7d32; }
     .btn-minus { background: #c62828; }
     .btn-transfer { width: 100%; padding: 13px; font-size: 16px; font-weight: bold; border: none; border-radius: 10px; background: #ef6c00; color: #fff; cursor: pointer; }
@@ -71,6 +75,8 @@
 <body>
 
   <h2>Облік деталей</h2>
+  <div id="user-badge" class="user-badge">Перевірка доступу...</div>
+
   <div class="container">
 
     <button class="btn-scan" id="btn-scan">📷 СКАНЕР</button>
@@ -154,8 +160,13 @@
       "Склад Нал."
     ];
 
+    // Зчитуємо персональний ID з адреси (?u=...)
+    const urlParams = new URLSearchParams(window.location.search);
+    const userId = (urlParams.get("u") || "").trim();
+    let isAuthorized = false;
+
     let currentCode = "";
-    let foundItems = []; // знайдені записи поточного коду по всіх складах
+    let foundItems = [];
     let isScanning = false;
     let mediaStream = null;
     let scanTimer = null;
@@ -174,6 +185,7 @@
       ]
     };
 
+    const userBadge = document.getElementById("user-badge");
     const btnScan = document.getElementById("btn-scan");
     const readerEl = document.getElementById("reader");
     const videoEl = document.getElementById("video");
@@ -201,7 +213,6 @@
     const btnConfirmTransfer = document.getElementById("btn-confirm-transfer");
     const statusEl = document.getElementById("status");
 
-    // Заповнюємо списки складів
     WAREHOUSES.forEach(w => {
       const opt1 = document.createElement("option");
       opt1.value = w;
@@ -218,6 +229,45 @@
       statusEl.textContent = text;
       statusEl.className = type;
     }
+
+    function setButtonsEnabled(enabled) {
+      const allow = enabled && isAuthorized;
+      btnPlus.disabled = !allow;
+      btnMinus.disabled = !allow;
+      btnTransfer.disabled = !allow;
+    }
+
+    // --- Перевірка доступу при відкритті сторінки ---
+    async function checkUserAccess() {
+      if (!userId) {
+        isAuthorized = false;
+        userBadge.textContent = "👁 Режим перегляду (без ID)";
+        userBadge.className = "user-badge readonly";
+        setButtonsEnabled(!!currentCode);
+        return;
+      }
+
+      try {
+        const res = await fetch(`${SCRIPT_URL}?user=${encodeURIComponent(userId)}`);
+        const data = await res.json();
+        if (data.authorized) {
+          isAuthorized = true;
+          userBadge.textContent = "👤 " + data.name;
+          userBadge.className = "user-badge auth";
+        } else {
+          isAuthorized = false;
+          userBadge.textContent = "👁 Режим перегляду (недійсний ID)";
+          userBadge.className = "user-badge readonly";
+        }
+      } catch (err) {
+        isAuthorized = false;
+        userBadge.textContent = "⚠️ Помилка перевірки доступу";
+        userBadge.className = "user-badge readonly";
+      }
+      setButtonsEnabled(!!currentCode);
+      refreshSelectedWarehouseView();
+    }
+    checkUserAccess();
 
     function updateTransferToOptions() {
       const fromW = warehouseSelect.value;
@@ -244,17 +294,15 @@
         newItemBox.style.display = "none";
         warehouseLabel.textContent = "Склад:";
       } else if (foundItems.length > 0) {
-        // Деталь є на інших складах, але на обраному її ще немає
         nameDisplay.textContent = foundItems[0].name || "(без назви)";
         stockDisplay.textContent = "0";
         newItemBox.style.display = "none";
-        warehouseLabel.textContent = "Склад (додасться на цей склад):";
+        warehouseLabel.textContent = isAuthorized ? "Склад (додасться на цей склад):" : "Склад:";
       } else {
-        // Зовсім нова деталь
         nameDisplay.textContent = "Немає на складах";
         stockDisplay.textContent = "0";
-        newItemBox.style.display = "block";
-        warehouseLabel.textContent = "На який склад зберегти:";
+        newItemBox.style.display = isAuthorized ? "block" : "none";
+        warehouseLabel.textContent = isAuthorized ? "На який склад зберегти:" : "Склад:";
       }
     }
 
@@ -385,12 +433,6 @@
     });
 
     // --- Вибір та редагування коду ---
-    function setButtonsEnabled(enabled) {
-      btnPlus.disabled = !enabled;
-      btnMinus.disabled = !enabled;
-      btnTransfer.disabled = !enabled;
-    }
-
     function selectCode(code, knownItem = null) {
       currentCode = code;
       codeInput.value = currentCode;
@@ -411,7 +453,7 @@
         return;
       }
 
-      setStatus("Оберіть дію для " + currentCode);
+      setStatus(isAuthorized ? "Оберіть дію для " + currentCode : "Режим перегляду: " + currentCode);
 
       if (knownItem) {
         foundItems = [knownItem];
@@ -547,6 +589,7 @@
 
     // --- Додавання / Списання ---
     async function sendUpdate(sign) {
+      if (!isAuthorized) return;
       const code = codeInput.value.trim();
       const qty = Math.abs(parseInt(qtyInput.value, 10));
       const warehouse = warehouseSelect.value;
@@ -571,6 +614,7 @@
           headers: { "Content-Type": "text/plain;charset=utf-8" },
           body: JSON.stringify({
             action: "update",
+            userId: userId,
             code: code,
             delta: delta,
             name: itemName,
@@ -592,11 +636,13 @@
 
     // --- Переміщення між складами ---
     btnTransfer.addEventListener("click", () => {
+      if (!isAuthorized) return;
       updateTransferToOptions();
       transferBox.style.display = transferBox.style.display === "block" ? "none" : "block";
     });
 
     btnConfirmTransfer.addEventListener("click", async () => {
+      if (!isAuthorized) return;
       const code = codeInput.value.trim();
       const qty = Math.abs(parseInt(qtyInput.value, 10));
       const fromW = warehouseSelect.value;
@@ -622,6 +668,7 @@
           headers: { "Content-Type": "text/plain;charset=utf-8" },
           body: JSON.stringify({
             action: "transfer",
+            userId: userId,
             code: code,
             qty: qty,
             name: itemName,
