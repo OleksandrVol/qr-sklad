@@ -8,7 +8,7 @@
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { margin: 0; padding: 16px; background: #121212; color: #f5f5f5; display: flex; flex-direction: column; align-items: center; }
     h2 { margin: 0 0 6px 0; font-size: 20px; }
-    .user-badge { font-size: 13px; padding: 5px 12px; border-radius: 20px; margin-bottom: 12px; background: #262626; color: #aaa; }
+    .user-badge { font-size: 13px; padding: 5px 12px; border-radius: 20px; margin-bottom: 12px; background: #262626; color: #aaa; text-align: center; }
     .user-badge.auth { background: #1b3b2b; color: #81c784; border: 1px solid #2e7d32; }
     .user-badge.readonly { background: #3b2e1b; color: #ffd54f; border: 1px solid #ef6c00; }
 
@@ -181,6 +181,7 @@
     const urlParams = new URLSearchParams(window.location.search);
     const userId = (urlParams.get("u") || "").trim();
     let isAuthorized = false;
+    let allowedWarehouses = [];
 
     let currentCode = "";
     let foundItems = [];
@@ -235,17 +236,28 @@
     const btnConfirmTransfer = document.getElementById("btn-confirm-transfer");
     const statusEl = document.getElementById("status");
 
-    WAREHOUSES.forEach(w => {
-      const opt1 = document.createElement("option");
-      opt1.value = w;
-      opt1.textContent = w;
-      warehouseSelect.appendChild(opt1);
+    function isWarehouseAllowed(w) {
+      return isAuthorized && allowedWarehouses.includes(w);
+    }
 
-      const opt2 = document.createElement("option");
-      opt2.value = w;
-      opt2.textContent = w;
-      transferToSelect.appendChild(opt2);
-    });
+    function renderWarehouseSelect() {
+      const prev = warehouseSelect.value;
+      warehouseSelect.innerHTML = "";
+      WAREHOUSES.forEach(w => {
+        const opt = document.createElement("option");
+        opt.value = w;
+        opt.textContent = (isAuthorized && !allowedWarehouses.includes(w))
+          ? `${w} (перегляд)`
+          : w;
+        warehouseSelect.appendChild(opt);
+      });
+      if (prev && WAREHOUSES.includes(prev)) {
+        warehouseSelect.value = prev;
+      } else if (allowedWarehouses.length > 0) {
+        warehouseSelect.value = allowedWarehouses[0];
+      }
+    }
+    renderWarehouseSelect();
 
     function setStatus(text, type = "") {
       statusEl.textContent = text;
@@ -260,13 +272,21 @@
 
     function updateActionButtons() {
       const hasCode = !!currentCode;
+      const selectedW = warehouseSelect.value;
+      const canEditSelected = isWarehouseAllowed(selectedW);
       const avail = getSelectedWarehouseStock();
-      btnGen.disabled = !isAuthorized;
-      btnPlus.disabled = !(hasCode && isAuthorized);
-      // Забороняємо списання та переміщення, якщо на обраному складі 0
-      btnMinus.disabled = !(hasCode && isAuthorized && avail > 0);
-      btnTransfer.disabled = !(hasCode && isAuthorized && avail > 0);
-      if (avail <= 0) transferBox.style.display = "none";
+      const canTransfer = allowedWarehouses.length > 1;
+
+      btnGen.disabled = !(isAuthorized && allowedWarehouses.length > 0);
+      btnPlus.disabled = !(hasCode && canEditSelected);
+      btnMinus.disabled = !(hasCode && canEditSelected && avail > 0);
+
+      btnTransfer.style.display = (isAuthorized && !canTransfer) ? "none" : "block";
+      btnTransfer.disabled = !(hasCode && canEditSelected && avail > 0 && canTransfer);
+
+      if (!canEditSelected || avail <= 0 || !canTransfer) {
+        transferBox.style.display = "none";
+      }
     }
 
     // --- Перевірка доступу та завантаження префіксів ---
@@ -311,6 +331,9 @@
           codeInput.value = data.code;
           foundItems = [];
           allStocksEl.style.display = "none";
+          if (!isWarehouseAllowed(warehouseSelect.value) && allowedWarehouses.length > 0) {
+            warehouseSelect.value = allowedWarehouses[0];
+          }
           refreshSelectedWarehouseView();
           newNameInput.focus();
           setStatus(`Згенеровано ${data.code} — введіть назву та натисніть «+ Додати»`, "ok");
@@ -325,14 +348,12 @@
     }
 
     btnGen.addEventListener("click", () => {
-      if (!isAuthorized) return;
+      if (!isAuthorized || allowedWarehouses.length === 0) return;
       const val = codeInput.value.trim();
       if (!val) {
-        // Якщо поле порожнє — показуємо або ховаємо підказки префіксів
         prefixBox.style.display = prefixBox.style.display === "block" ? "none" : "block";
         if (prefixBox.style.display === "block") loadPrefixes();
       } else {
-        // Якщо вже введено префікс — генеруємо наступний номер
         generateCodeForPrefix(val);
       }
     });
@@ -340,8 +361,10 @@
     async function checkUserAccess() {
       if (!userId) {
         isAuthorized = false;
+        allowedWarehouses = [];
         userBadge.textContent = "👁 Режим перегляду (без ID)";
         userBadge.className = "user-badge readonly";
+        renderWarehouseSelect();
         updateActionButtons();
         return;
       }
@@ -351,20 +374,31 @@
         const data = await res.json();
         if (data.authorized) {
           isAuthorized = true;
-          userBadge.textContent = "👤 " + data.name;
-          userBadge.className = "user-badge auth";
-          loadPrefixes();
+          allowedWarehouses = data.allowedWarehouses || [];
+          const wText = allowedWarehouses.length === WAREHOUSES.length
+            ? "усі склади"
+            : (allowedWarehouses.length > 0 ? allowedWarehouses.join(", ") : "лише перегляд");
+          userBadge.textContent = `👤 ${data.name} (${wText})`;
+          userBadge.className = allowedWarehouses.length > 0 ? "user-badge auth" : "user-badge readonly";
+          renderWarehouseSelect();
+          if (allowedWarehouses.length > 0) {
+            warehouseSelect.value = allowedWarehouses[0];
+            loadPrefixes();
+          }
         } else {
           isAuthorized = false;
+          allowedWarehouses = [];
           userBadge.textContent = "👁 Режим перегляду (недійсний ID)";
           userBadge.className = "user-badge readonly";
+          renderWarehouseSelect();
         }
       } catch (err) {
         isAuthorized = false;
+        allowedWarehouses = [];
         userBadge.textContent = "⚠️ Помилка перевірки доступу";
         userBadge.className = "user-badge readonly";
       }
-      updateActionButtons();
+      updateTransferToOptions();
       refreshSelectedWarehouseView();
     }
     checkUserAccess();
@@ -372,20 +406,21 @@
     function updateTransferToOptions() {
       const fromW = warehouseSelect.value;
       transferToSelect.innerHTML = "";
-      WAREHOUSES.filter(w => w !== fromW).forEach(w => {
+      allowedWarehouses.filter(w => w !== fromW).forEach(w => {
         const opt = document.createElement("option");
         opt.value = w;
         opt.textContent = w;
         transferToSelect.appendChild(opt);
       });
     }
-    updateTransferToOptions();
 
     function refreshSelectedWarehouseView() {
       const selectedW = warehouseSelect.value;
+      const canEdit = isWarehouseAllowed(selectedW);
       updateTransferToOptions();
 
       if (!currentCode) {
+        warehouseLabel.textContent = (isAuthorized && !canEdit) ? "Склад (лише перегляд):" : "Склад:";
         updateActionButtons();
         return;
       }
@@ -395,17 +430,17 @@
         nameDisplay.textContent = match.name || "(без назви)";
         stockDisplay.textContent = match.stock;
         newItemBox.style.display = "none";
-        warehouseLabel.textContent = "Склад:";
+        warehouseLabel.textContent = canEdit ? "Склад:" : "Склад (лише перегляд):";
       } else if (foundItems.length > 0) {
         nameDisplay.textContent = foundItems[0].name || "(без назви)";
         stockDisplay.textContent = "0";
         newItemBox.style.display = "none";
-        warehouseLabel.textContent = isAuthorized ? "Склад (додасться на цей склад):" : "Склад:";
+        warehouseLabel.textContent = canEdit ? "Склад (додасться на цей склад):" : "Склад (лише перегляд):";
       } else {
         nameDisplay.textContent = "Немає на складах";
         stockDisplay.textContent = "0";
-        newItemBox.style.display = isAuthorized ? "block" : "none";
-        warehouseLabel.textContent = isAuthorized ? "На який склад зберегти:" : "Склад:";
+        newItemBox.style.display = canEdit ? "block" : "none";
+        warehouseLabel.textContent = canEdit ? "На який склад зберегти:" : "Склад (лише перегляд):";
       }
       updateActionButtons();
     }
@@ -612,11 +647,21 @@
         foundItems = data.items || [];
 
         if (foundItems.length > 0) {
-          warehouseSelect.value = foundItems[0].warehouse;
+          // Пріоритет вибору: 1) дозволений склад із залишком > 0, 2) будь-який із залишком > 0, 3) дозволений, 4) перший знайдений
+          const best =
+            foundItems.find(i => i.stock > 0 && isWarehouseAllowed(i.warehouse)) ||
+            foundItems.find(i => i.stock > 0) ||
+            foundItems.find(i => isWarehouseAllowed(i.warehouse)) ||
+            foundItems[0];
+
+          warehouseSelect.value = best.warehouse;
+
           if (foundItems.length > 1) {
             allStocksEl.textContent = "Є на складах: " + foundItems.map(i => `${i.warehouse} (${i.stock} шт)`).join(" • ");
             allStocksEl.style.display = "block";
           }
+        } else if (!isWarehouseAllowed(warehouseSelect.value) && allowedWarehouses.length > 0) {
+          warehouseSelect.value = allowedWarehouses[0];
         }
         refreshSelectedWarehouseView();
       } catch (err) {
@@ -696,17 +741,20 @@
 
     // --- Додавання / Списання ---
     async function sendUpdate(sign) {
-      if (!isAuthorized) return;
+      const warehouse = warehouseSelect.value;
+      if (!isWarehouseAllowed(warehouse)) {
+        setStatus("Немає прав на редагування цього складу", "err");
+        return;
+      }
+
       const code = codeInput.value.trim();
       const qty = Math.abs(parseInt(qtyInput.value, 10));
-      const warehouse = warehouseSelect.value;
 
       if (!code || !qty || qty <= 0) {
         setStatus("Введіть коректний код і кількість", "err");
         return;
       }
 
-      // Перевірка на списання в мінус
       if (sign < 0) {
         const avail = getSelectedWarehouseStock();
         if (qty > avail) {
@@ -755,17 +803,22 @@
 
     // --- Переміщення між складами ---
     btnTransfer.addEventListener("click", () => {
-      if (!isAuthorized) return;
+      if (!isWarehouseAllowed(warehouseSelect.value) || allowedWarehouses.length < 2) return;
       updateTransferToOptions();
       transferBox.style.display = transferBox.style.display === "block" ? "none" : "block";
     });
 
     btnConfirmTransfer.addEventListener("click", async () => {
-      if (!isAuthorized) return;
-      const code = codeInput.value.trim();
-      const qty = Math.abs(parseInt(qtyInput.value, 10));
       const fromW = warehouseSelect.value;
       const toW = transferToSelect.value;
+
+      if (!isWarehouseAllowed(fromW) || !isWarehouseAllowed(toW)) {
+        setStatus("Немає прав на переміщення між цими складами", "err");
+        return;
+      }
+
+      const code = codeInput.value.trim();
+      const qty = Math.abs(parseInt(qtyInput.value, 10));
 
       if (!code || !qty || qty <= 0 || !toW || fromW === toW) {
         setStatus("Перевірте код, кількість та склади", "err");
