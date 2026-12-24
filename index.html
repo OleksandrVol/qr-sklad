@@ -13,8 +13,23 @@
     .user-badge.readonly { background: #3b2e1b; color: #ffd54f; border: 1px solid #ef6c00; }
 
     .container { width: 100%; max-width: 420px; }
+    .btn-lowstock { width: 100%; padding: 16px; font-size: 18px; font-weight: bold; border: none; border-radius: 12px; background: #d84315; color: #fff; cursor: pointer; margin-bottom: 10px; }
+    .btn-lowstock.active { background: #616161; }
     .btn-scan { width: 100%; padding: 16px; font-size: 18px; font-weight: bold; border: none; border-radius: 12px; background: #1976d2; color: #fff; cursor: pointer; margin-bottom: 12px; }
     .btn-scan.active { background: #616161; }
+
+    /* Панель контролю мінімальних залишків */
+    #lowstock-panel { display: none; border: 1px solid #d84315; }
+    .lowstock-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+    .btn-close-small { background: #333; color: #eee; border: none; border-radius: 6px; padding: 4px 10px; font-size: 14px; font-weight: bold; cursor: pointer; }
+    #lowstock-results { max-height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+    .low-item { background: #262626; padding: 10px 12px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; gap: 10px; cursor: pointer; border: 1px solid #444; }
+    .low-item:active { background: #333; }
+    .low-meta { font-size: 11px; color: #b0bec5; margin-top: 3px; }
+    .low-ratio { font-size: 17px; font-weight: bold; }
+    .low-critical { color: #ef5350; }
+    .low-warn { color: #ffd54f; }
+    .low-need { font-size: 12px; color: #ffab91; margin-top: 2px; }
 
     /* Вікно камери */
     #reader { position: relative; width: 100%; border-radius: 12px; overflow: hidden; background: #000; display: none; margin-bottom: 12px; aspect-ratio: 3 / 4; }
@@ -89,6 +104,16 @@
 
   <div class="container">
 
+    <button class="btn-lowstock" id="btn-lowstock">⚠️ ЗАЛИШОК!!!</button>
+
+    <div class="panel" id="lowstock-panel">
+      <div class="lowstock-header">
+        <span class="label" id="lowstock-title" style="margin: 0; color: #ffab91; font-weight: bold;">Потребують замовлення:</span>
+        <button class="btn-close-small" id="btn-close-lowstock">✖</button>
+      </div>
+      <div id="lowstock-results"></div>
+    </div>
+
     <button class="btn-scan" id="btn-scan">📷 СКАНЕР</button>
 
     <div id="reader">
@@ -107,7 +132,7 @@
     </div>
 
     <!-- Блок дій з обраною деталлю -->
-    <div class="panel">
+    <div class="panel" id="action-card">
       <div class="label">Обраний код (або введіть префікс і натисніть «✨ Код»):</div>
       <div class="code-row">
         <input type="text" id="code-input" placeholder="—">
@@ -205,6 +230,12 @@
     };
 
     const userBadge = document.getElementById("user-badge");
+    const btnLowStock = document.getElementById("btn-lowstock");
+    const lowStockPanel = document.getElementById("lowstock-panel");
+    const lowStockTitle = document.getElementById("lowstock-title");
+    const lowStockResults = document.getElementById("lowstock-results");
+    const btnCloseLowStock = document.getElementById("btn-close-lowstock");
+
     const btnScan = document.getElementById("btn-scan");
     const readerEl = document.getElementById("reader");
     const videoEl = document.getElementById("video");
@@ -215,6 +246,7 @@
     const btnSearch = document.getElementById("btn-search");
     const searchResults = document.getElementById("search-results");
 
+    const actionCard = document.getElementById("action-card");
     const codeInput = document.getElementById("code-input");
     const btnGen = document.getElementById("btn-gen");
     const prefixBox = document.getElementById("prefix-box");
@@ -235,6 +267,12 @@
     const transferToSelect = document.getElementById("transfer-to-select");
     const btnConfirmTransfer = document.getElementById("btn-confirm-transfer");
     const statusEl = document.getElementById("status");
+
+    function escapeHtml(s) {
+      return String(s || "").replace(/[&<>"']/g, ch => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[ch]));
+    }
 
     function isWarehouseAllowed(w) {
       return isAuthorized && allowedWarehouses.includes(w);
@@ -288,6 +326,72 @@
         transferBox.style.display = "none";
       }
     }
+
+    // --- Перевірка мінімально допустимого залишку ("ЗАЛИШОК!!!") ---
+    async function loadLowStock() {
+      lowStockPanel.style.display = "block";
+      btnLowStock.classList.add("active");
+      lowStockTitle.textContent = "Потребують замовлення:";
+      lowStockResults.innerHTML = '<div class="res-empty">Перевірка всіх складів...</div>';
+
+      try {
+        const res = await fetch(`${SCRIPT_URL}?lowstock=1`);
+        const data = await res.json();
+        const items = data.items || [];
+
+        if (items.length === 0) {
+          lowStockTitle.textContent = "Контроль залишку:";
+          lowStockResults.innerHTML = '<div class="res-empty ok">✓ Усі позиції з мінімумом у нормі!</div>';
+          return;
+        }
+
+        lowStockTitle.textContent = `Потребують замовлення (${items.length}):`;
+        lowStockResults.innerHTML = "";
+
+        items.forEach(item => {
+          const isBelow = item.totalStock < item.minStock;
+          const need = Math.round((item.minStock - item.totalStock) * 100) / 100;
+          const breakdown = (item.byWarehouse || [])
+            .map(b => `${b.warehouse}: ${b.stock}`)
+            .join(" • ");
+
+          const div = document.createElement("div");
+          div.className = "low-item";
+          div.innerHTML = `
+            <div>
+              <div class="res-name">${escapeHtml(item.name || "(без назви)")}</div>
+              <div class="res-code">${escapeHtml(item.code)}</div>
+              <div class="low-meta">${escapeHtml(breakdown)}</div>
+            </div>
+            <div class="res-right">
+              <div class="low-ratio ${isBelow ? "low-critical" : "low-warn"}">${item.totalStock} / ${item.minStock} шт</div>
+              <div class="low-need">${isBelow ? `Не вистачає: ${need}` : "На межі"}</div>
+            </div>
+          `;
+          div.addEventListener("click", () => {
+            selectCode(item.code);
+            actionCard.scrollIntoView({ behavior: "smooth", block: "start" });
+          });
+          lowStockResults.appendChild(div);
+        });
+      } catch (err) {
+        lowStockResults.innerHTML = '<div class="res-empty err">Помилка завантаження залишків</div>';
+      }
+    }
+
+    btnLowStock.addEventListener("click", () => {
+      if (lowStockPanel.style.display === "block") {
+        lowStockPanel.style.display = "none";
+        btnLowStock.classList.remove("active");
+      } else {
+        loadLowStock();
+      }
+    });
+
+    btnCloseLowStock.addEventListener("click", () => {
+      lowStockPanel.style.display = "none";
+      btnLowStock.classList.remove("active");
+    });
 
     // --- Перевірка доступу та завантаження префіксів ---
     async function loadPrefixes() {
@@ -647,7 +751,6 @@
         foundItems = data.items || [];
 
         if (foundItems.length > 0) {
-          // Пріоритет вибору: 1) дозволений склад із залишком > 0, 2) будь-який із залишком > 0, 3) дозволений, 4) перший знайдений
           const best =
             foundItems.find(i => i.stock > 0 && isWarehouseAllowed(i.warehouse)) ||
             foundItems.find(i => i.stock > 0) ||
@@ -697,12 +800,12 @@
           div.className = "res-item";
           div.innerHTML = `
             <div>
-              <div class="res-name">${item.name || "(без назви)"}</div>
-              <div class="res-code">${item.code}</div>
+              <div class="res-name">${escapeHtml(item.name || "(без назви)")}</div>
+              <div class="res-code">${escapeHtml(item.code)}</div>
             </div>
             <div class="res-right">
               <div class="res-stock">${item.stock} шт</div>
-              <div class="res-warehouse">${item.warehouse}</div>
+              <div class="res-warehouse">${escapeHtml(item.warehouse)}</div>
             </div>
           `;
           div.addEventListener("click", () => {
